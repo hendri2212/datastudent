@@ -57,6 +57,12 @@ class EducationLevelController extends Controller
      */
     public function destroy(EducationLevel $educationLevel): RedirectResponse
     {
+        if ($educationLevel->educationHistories()->withTrashed()->exists()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Jenjang pendidikan tidak dapat dihapus karena masih digunakan dalam riwayat siswa.']);
+
+            return back();
+        }
+
         $educationLevel->delete();
 
         return back()->with('success', 'Jenjang pendidikan berhasil dihapus.');

@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -51,16 +53,20 @@ class StudentAccountController extends Controller
     public function createAccount(Request $request, Student $student): RedirectResponse
     {
         if ($student->user_id) {
-            return redirect()->back()->with('error', 'Siswa ini sudah memiliki akun login.');
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Siswa ini sudah memiliki akun login.']);
+
+            return redirect()->back();
         }
 
-        $email = $this->resolveStudentEmail($student, $request->input('email'));
-
-        $password = $request->input('password', '12345678');
-
-       $request->validate([
-            'email' => 'nullable|email|unique:users,email',
+        $input = $request->validate([
+            'email' => ['nullable', 'email'],
+            'password' => ['nullable', 'string', 'min:8', 'max:255'],
         ]);
+        $email = $this->resolveStudentEmail($student, $input['email'] ?? null);
+        Validator::make(['email' => $email], [
+            'email' => ['required', 'email', 'unique:users,email', Rule::unique('students', 'email')->ignore($student->id)],
+        ])->validate();
+        $password = $input['password'] ?? '12345678';
 
         DB::transaction(function () use ($student, $email, $password) {
             $user = User::create([
@@ -76,7 +82,7 @@ class StudentAccountController extends Controller
             ]);
         });
 
-        return redirect()->back()->with('success', "Akun berhasil dibuat dengan email: {$email} dan password: {$password}");
+        return redirect()->back()->with('success', "Akun berhasil dibuat dengan email: {$email}.");
     }
 
     /**
@@ -84,7 +90,8 @@ class StudentAccountController extends Controller
      */
     public function bulkCreateAccounts(Request $request): RedirectResponse
     {
-        $password = $request->input('password', '12345678');
+        $validated = $request->validate(['password' => ['nullable', 'string', 'min:8', 'max:255']]);
+        $password = $validated['password'] ?? '12345678';
         $studentsWithoutAccount = Student::whereNull('user_id')->get();
 
         if ($studentsWithoutAccount->isEmpty()) {
@@ -104,6 +111,11 @@ class StudentAccountController extends Controller
                 if (User::where('email', $email)->exists()) {
                     [$local, $domain] = explode('@', $email, 2);
                     $email = "{$local}+{$student->id}@{$domain}";
+                    $suffix = 1;
+                    while (User::where('email', $email)->exists()) {
+                        $email = "{$local}+{$student->id}-{$suffix}@{$domain}";
+                        $suffix++;
+                    }
                 }
 
                 $user = User::create([

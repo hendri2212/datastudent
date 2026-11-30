@@ -49,6 +49,12 @@ class StudentStatusController extends Controller
 
     public function destroy(StudentStatus $studentStatus): JsonResponse
     {
+        if ($studentStatus->enrollments()->exists()) {
+            return response()->json([
+                'message' => 'Status siswa tidak dapat dihapus karena masih digunakan oleh data siswa.',
+            ], 422);
+        }
+
         $studentStatus->delete();
 
         return response()->json([

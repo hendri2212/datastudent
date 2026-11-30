@@ -30,6 +30,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use App\Services\StudentDocumentService;
 use App\Services\StudentService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -67,31 +68,7 @@ class StudentController extends Controller
             ? $query->onlyTrashed()
             : $query->withoutTrashed();
 
-        $query
-            ->when($filters['search'] ?? null, function ($query, string $search) {
-                $query->where(function ($searchQuery) use ($search) {
-                    $searchQuery
-                        ->where('full_name', 'like', "%{$search}%")
-                        ->orWhere('nisn', 'like', "{$search}%")
-                        ->orWhere('nis', 'like', "{$search}%")
-                        ->orWhere('phone', 'like', "{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%");
-                });
-            })
-            ->when(
-                collect(['classroom_id', 'major_id', 'academic_year_id', 'student_status_id'])->contains(fn ($key) => isset($filters[$key])),
-                fn ($query) => $query->whereHas('enrollments', function ($enrollments) use ($filters) {
-                    $enrollments
-                        ->when($filters['classroom_id'] ?? null, fn ($q, $id) => $q->where('classroom_id', $id))
-                        ->when($filters['major_id'] ?? null, fn ($q, $id) => $q->whereHas('classroom', fn ($classroom) => $classroom->where('major_id', $id)))
-                        ->when($filters['academic_year_id'] ?? null, fn ($q, $id) => $q->where('academic_year_id', $id))
-                        ->when($filters['student_status_id'] ?? null, fn ($q, $id) => $q->where('student_status_id', $id));
-                }),
-            )
-            ->when($filters['citizenship_id'] ?? null, fn ($query, $id) => $query->where('citizenship_id', $id))
-            ->when($filters['gender_id'] ?? null, fn ($query, $id) => $query->where('gender_id', $id))
-            ->when($filters['religion_id'] ?? null, fn ($query, $id) => $query->where('religion_id', $id))
-            ->when($filters['blood_type_id'] ?? null, fn ($query, $id) => $query->whereHas('health', fn ($health) => $health->where('blood_type_id', $id)));
+        $this->applyStudentFilters($query, $filters);
 
         $statistics = $this->statistics(clone $query);
         $students = (clone $query)->latest('id')->paginate(10)->withQueryString();
@@ -164,7 +141,7 @@ class StudentController extends Controller
         }
 
         $request->validate([
-            'password' => ['nullable', 'string', 'min:6'],
+            'password' => ['nullable', 'string', 'min:8', 'max:255'],
         ]);
 
         $password = $request->input('password') ?: ($student->nisn ?: 'siswa123');
@@ -196,7 +173,7 @@ class StudentController extends Controller
             ->whereNull('user_id')
             ->update(['user_id' => $user->id]);
 
-        return back()->with('success', "Akun siswa berhasil dibuat/diperbarui! Email: {$user->email} | Password: {$password}");
+        return back()->with('success', "Akun siswa berhasil dibuat/diperbarui! Email: {$user->email}");
     }
 
     public function destroy(Student $student): RedirectResponse
@@ -211,14 +188,10 @@ class StudentController extends Controller
 
     public function bulkActivate(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'student_ids' => ['required', 'array', 'min:1', 'max:100'],
-            'student_ids.*' => ['required', 'integer', 'distinct', 'exists:students,id'],
-        ]);
         $activeStatusId = StudentStatus::query()->where('name', 'Aktif')->value('id');
         abort_if($activeStatusId === null, 422, 'Status Aktif belum tersedia.');
 
-        $students = Student::query()->whereKey($validated['student_ids'])->with('currentEnrollment')->get();
+        $students = $this->bulkStudents($request)->load('currentEnrollment');
         $updatedCount = 0;
 
         DB::transaction(function () use ($students, $activeStatusId, $request, &$updatedCount): void {
@@ -241,11 +214,7 @@ class StudentController extends Controller
 
     public function bulkDelete(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'student_ids' => ['required', 'array', 'min:1', 'max:100'],
-            'student_ids.*' => ['required', 'integer', 'distinct', 'exists:students,id'],
-        ]);
-        $students = Student::query()->whereKey($validated['student_ids'])->get();
+        $students = $this->bulkStudents($request);
 
         DB::transaction(function () use ($students, $request): void {
             foreach ($students as $student) {
@@ -257,16 +226,26 @@ class StudentController extends Controller
         return back()->with('success', count($students).' siswa dipindahkan ke tempat sampah.');
     }
 
+    public function bulkRestore(Request $request): RedirectResponse
+    {
+        $students = $this->bulkStudents($request, trashed: true);
+
+        DB::transaction(function () use ($students, $request): void {
+            foreach ($students as $student) {
+                $student->restore();
+                $this->recordStudentActivity($request, $student, 'restored', 'Data siswa dipulihkan');
+            }
+        });
+
+        return back()->with('success', count($students).' siswa berhasil dipulihkan.');
+    }
+
     public function bulkForceDelete(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'student_ids' => ['required', 'array', 'min:1', 'max:100'],
-            'student_ids.*' => ['required', 'integer', 'distinct', 'exists:students,id'],
-        ]);
-        $students = Student::onlyTrashed()->whereKey($validated['student_ids'])->with([
+        $students = $this->bulkStudents($request, trashed: true)->load([
             'documents' => fn ($query) => $query->withTrashed(),
             'achievements' => fn ($query) => $query->withTrashed(),
-        ])->get();
+        ]);
 
         DB::transaction(function () use ($students): void {
             foreach ($students as $student) {
@@ -288,6 +267,76 @@ class StudentController extends Controller
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
+    }
+
+    /** @return EloquentCollection<int, Student> */
+    private function bulkStudents(Request $request, bool $trashed = false): EloquentCollection
+    {
+        $validated = $request->validate([
+            'all_matching' => ['sometimes', 'boolean'],
+            'filters' => ['nullable', 'array'],
+            'filters.search' => ['nullable', 'string', 'max:100'],
+            'filters.classroom_id' => ['nullable', 'integer', 'exists:classrooms,id'],
+            'filters.major_id' => ['nullable', 'integer', 'exists:majors,id'],
+            'filters.academic_year_id' => ['nullable', 'integer', 'exists:academic_years,id'],
+            'filters.citizenship_id' => ['nullable', 'integer', 'exists:citizenships,id'],
+            'filters.gender_id' => ['nullable', 'integer', 'exists:genders,id'],
+            'filters.religion_id' => ['nullable', 'integer', 'exists:religions,id'],
+            'filters.student_status_id' => ['nullable', 'integer', 'exists:student_statuses,id'],
+            'filters.blood_type_id' => ['nullable', 'integer', 'exists:blood_types,id'],
+            'student_ids' => ['nullable', 'array', 'min:1', 'max:100'],
+            'student_ids.*' => ['required', 'integer', 'distinct', 'exists:students,id'],
+        ]);
+
+        if (! ($validated['all_matching'] ?? false) && empty($validated['student_ids'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'student_ids' => 'Pilih siswa atau pilih semua hasil terlebih dahulu.',
+            ]);
+        }
+
+        $query = Student::query();
+        $trashed ? $query->onlyTrashed() : $query->withoutTrashed();
+
+        if ($validated['all_matching'] ?? false) {
+            $this->applyStudentFilters($query, $validated['filters'] ?? []);
+
+            return $query->get();
+        }
+
+        return $query->whereKey($validated['student_ids'])->get();
+    }
+
+    /**
+     * @param Builder<Student> $query
+     * @param array<string, mixed> $filters
+     */
+    private function applyStudentFilters(Builder $query, array $filters): void
+    {
+        $query
+            ->when($filters['search'] ?? null, function ($query, string $search) {
+                $query->where(function ($searchQuery) use ($search) {
+                    $searchQuery
+                        ->where('full_name', 'like', "%{$search}%")
+                        ->orWhere('nisn', 'like', "{$search}%")
+                        ->orWhere('nis', 'like', "{$search}%")
+                        ->orWhere('phone', 'like', "{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%");
+                });
+            })
+            ->when(
+                collect(['classroom_id', 'major_id', 'academic_year_id', 'student_status_id'])->contains(fn ($key) => isset($filters[$key]) && $filters[$key] !== ''),
+                fn ($query) => $query->whereHas('enrollments', function ($enrollments) use ($filters) {
+                    $enrollments
+                        ->when($filters['classroom_id'] ?? null, fn ($q, $id) => $q->where('classroom_id', $id))
+                        ->when($filters['major_id'] ?? null, fn ($q, $id) => $q->whereHas('classroom', fn ($classroom) => $classroom->where('major_id', $id)))
+                        ->when($filters['academic_year_id'] ?? null, fn ($q, $id) => $q->where('academic_year_id', $id))
+                        ->when($filters['student_status_id'] ?? null, fn ($q, $id) => $q->where('student_status_id', $id));
+                }),
+            )
+            ->when($filters['citizenship_id'] ?? null, fn ($query, $id) => $query->where('citizenship_id', $id))
+            ->when($filters['gender_id'] ?? null, fn ($query, $id) => $query->where('gender_id', $id))
+            ->when($filters['religion_id'] ?? null, fn ($query, $id) => $query->where('religion_id', $id))
+            ->when($filters['blood_type_id'] ?? null, fn ($query, $id) => $query->whereHas('health', fn ($health) => $health->where('blood_type_id', $id)));
     }
 
     public function restore(int $id): RedirectResponse

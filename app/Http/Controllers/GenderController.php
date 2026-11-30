@@ -57,7 +57,9 @@ class GenderController extends Controller
     public function destroy(Gender $gender): RedirectResponse
     {
         if ($gender->students()->exists()) {
-            return back()->with('error', 'Tidak dapat menghapus jenis kelamin karena masih digunakan oleh data siswa.');
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Tidak dapat menghapus jenis kelamin karena masih digunakan oleh data siswa.']);
+
+            return back();
         }
 
         $gender->delete();

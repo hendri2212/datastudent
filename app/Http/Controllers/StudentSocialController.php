@@ -22,7 +22,15 @@ class StudentSocialController extends Controller
             'is_primary'         => ['boolean'],
         ]);
 
-        $student->socials()->create($validated);
+        $social = StudentSocial::withTrashed()->firstOrNew([
+            'student_id' => $student->id,
+            'social_platform_id' => $validated['social_platform_id'],
+        ]);
+        $social->fill($validated);
+        if ($social->trashed()) {
+            $social->restore();
+        }
+        $social->save();
 
         return back()->with('success', 'Media sosial siswa berhasil ditambahkan.');
     }

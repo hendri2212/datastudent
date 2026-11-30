@@ -25,6 +25,7 @@ import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { normalizeScore } from '@/lib/utils';
 import type {
     Student,
     School,
@@ -719,29 +720,7 @@ const previewCertificate = (value: unknown) => {
 };
 
 const normalizeScoreInput = (edu: EducationHistoryForm) => {
-    if (!edu.final_score) {
-        edu.final_score = '';
-
-        return;
-    }
-
-    const numericOnly = String(edu.final_score).replace(/[^0-9]/g, '');
-
-    if (!numericOnly) {
-        edu.final_score = '';
-
-        return;
-    }
-
-    if (numericOnly.length <= 2) {
-        edu.final_score = Number(numericOnly).toString();
-
-        return;
-    }
-
-    const integerPart = numericOnly.slice(0, numericOnly.length - 2);
-    const decimalPart = numericOnly.slice(-2);
-    edu.final_score = Number(`${integerPart}.${decimalPart}`).toFixed(2);
+    edu.final_score = normalizeScore(edu.final_score);
 };
 
 const addViolation = () => {
@@ -1374,7 +1353,7 @@ const labelClass = 'text-[11px] font-semibold text-neutral-600 dark:text-neutral
                                 </div>
                                 <div>
                                     <label :class="labelClass">Nilai Ujian / Rata-rata</label>
-                                    <Input v-model="edu.final_score" maxlength="5" @blur="normalizeScoreInput(edu)" placeholder="85.50" :class="inputClass" />
+                                    <Input v-model="edu.final_score" inputmode="decimal" @blur="normalizeScoreInput(edu)" placeholder="100 atau 80,5" :class="inputClass" />
                                 </div>
                                 <div class="sm:col-span-3">
                                     <label :class="labelClass">Foto / PDF Ijazah atau Dokumen Kelulusan (maks. 5MB)</label>
@@ -1420,23 +1399,23 @@ const labelClass = 'text-[11px] font-semibold text-neutral-600 dark:text-neutral
                             <p class="text-xs text-neutral-400 font-medium">Belum ada akun media sosial yang didaftarkan.</p>
                         </div>
 
-                        <div v-for="(soc, idx) in studentForm.socials" :key="idx" class="flex items-center gap-3 rounded-xl border border-neutral-200/80 p-3 dark:border-neutral-800">
+                        <div v-for="(social, socialIndex) in studentForm.socials" :key="social.id ?? socialIndex" class="flex items-center gap-3 rounded-xl border border-neutral-200/80 p-3 dark:border-neutral-800">
                             <div class="w-1/3">
                                 <label :class="labelClass">Platform</label>
-                                <select v-model="soc.social_platform_id" :class="selectClass">
+                                <select v-model="social.social_platform_id" :class="selectClass">
                                     <option :value="null">Pilih Platform</option>
                                     <option v-for="sp in props.socialPlatforms" :key="sp.id" :value="sp.id">{{ sp.name }}</option>
                                 </select>
                             </div>
                             <div class="flex-1">
                                 <label :class="labelClass">Username</label>
-                                <Input v-model="soc.username" placeholder="@username" :class="inputClass" />
+                                <Input v-model="social.username" placeholder="@username" :class="inputClass" />
                             </div>
                             <div class="flex-1">
                                 <label :class="labelClass">URL</label>
-                                <Input v-model="soc.url" placeholder="https://example.com/@username" :class="inputClass" />
+                                <Input v-model="social.url" placeholder="https://example.com/@username" :class="inputClass" />
                             </div>
-                            <button type="button" class="mt-5 text-neutral-400 hover:text-red-500 transition-colors p-2" @click="removeSocial(idx)">
+                            <button type="button" class="mt-5 text-neutral-400 hover:text-red-500 transition-colors p-2" @click="removeSocial(socialIndex)">
                                 <Trash2 class="h-4 w-4" />
                             </button>
                         </div>

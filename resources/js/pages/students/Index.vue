@@ -137,21 +137,58 @@ const previewItem = ref<{ url: string; title: string; isPdf: boolean } | null>(n
 
 const selectedStudent = ref<Student | null>(null);
 const selectedStudentIds = ref<number[]>([]);
+const allMatchingSelected = ref(false);
 const isSubmitting = ref(false);
-const bulkAction = ref<'activate' | 'delete' | 'force-delete' | 'verify' | 'unverify' | null>(null);
+const bulkAction = ref<'activate' | 'delete' | 'restore' | 'force-delete' | 'verify' | 'unverify' | null>(null);
 const isLoadingStudentDetail = ref(false);
 const copiedKey = ref<string | null>(null);
-const allVisibleSelected = computed(() => studentList.value.length > 0 && studentList.value.every((student) => selectedStudentIds.value.includes(student.id)));
+const allVisibleSelected = computed(() => studentList.value.length > 0 && (allMatchingSelected.value || studentList.value.every((student) => selectedStudentIds.value.includes(student.id))));
+const selectedCount = computed(() => allMatchingSelected.value ? paginationMeta.value.total : selectedStudentIds.value.length);
+
+const bulkFilters = () => ({
+    search: searchQuery.value,
+    classroom_id: selectedClassroom.value,
+    major_id: selectedMajor.value,
+    academic_year_id: selectedAcademicYear.value,
+    citizenship_id: selectedCitizenship.value,
+    gender_id: selectedGender.value,
+    religion_id: selectedReligion.value,
+    student_status_id: selectedStudentStatus.value,
+    blood_type_id: selectedBloodType.value,
+    tab: activeTab.value,
+});
+
+const bulkSelection = () => allMatchingSelected.value
+    ? { all_matching: true, filters: bulkFilters() }
+    : { student_ids: selectedStudentIds.value };
+
+const clearBulkSelection = () => {
+    selectedStudentIds.value = [];
+    allMatchingSelected.value = false;
+};
+
+const toggleAllMatchingSelection = () => {
+    selectedStudentIds.value = [];
+    allMatchingSelected.value = !allMatchingSelected.value;
+};
 
 watch(
     () => studentList.value.map((student) => student.id).join(','),
     () => {
-            selectedStudentIds.value = [];
+        selectedStudentIds.value = [];
 },
 );
 
 const toggleStudentSelection = (studentId: number, event: Event) => {
     const checked = (event.target as HTMLInputElement).checked;
+
+    if (allMatchingSelected.value) {
+        allMatchingSelected.value = false;
+        selectedStudentIds.value = studentList.value.map((student) => student.id).filter((id) => checked || id !== studentId);
+
+        return;
+    }
+
     selectedStudentIds.value = checked
         ? [...new Set([...selectedStudentIds.value, studentId])]
         : selectedStudentIds.value.filter((id) => id !== studentId);
@@ -160,21 +197,36 @@ const toggleStudentSelection = (studentId: number, event: Event) => {
 const togglePageSelection = (event: Event) => {
     const checked = (event.target as HTMLInputElement).checked;
     const visibleIds = studentList.value.map((student) => student.id);
+
+    if (allMatchingSelected.value) {
+        clearBulkSelection();
+
+        if (checked) {
+selectedStudentIds.value = visibleIds;
+}
+
+        return;
+    }
+
     selectedStudentIds.value = checked
         ? [...new Set([...selectedStudentIds.value, ...visibleIds])]
         : selectedStudentIds.value.filter((id) => !visibleIds.includes(id));
 };
 
 const handleBulkActivate = () => {
-    if (!selectedStudentIds.value.length) {
+    if (!selectedCount.value) {
+return;
+}
+
+    if (allMatchingSelected.value && !confirm(`Aktifkan semua ${selectedCount.value} siswa pada hasil saat ini?`)) {
 return;
 }
 
     bulkAction.value = 'activate';
-    router.post('/students/bulk/activate', { student_ids: selectedStudentIds.value }, {
+    router.post('/students/bulk/activate', bulkSelection(), {
         preserveScroll: true,
         onSuccess: () => {
-            selectedStudentIds.value = [];
+            clearBulkSelection();
 },
         onFinish: () => {
             bulkAction.value = null;
@@ -185,9 +237,9 @@ return;
 const handleBulkVerification = (action: 'verify' | 'unverify') => {
     const verb = action === 'verify' ? 'verifikasi' : 'batalkan verifikasi';
     const hasSelection = selectedStudentIds.value.length > 0;
-    const targetDescription = hasSelection
-        ? `${selectedStudentIds.value.length} siswa yang dipilih`
-        : 'semua siswa pada hasil filter saat ini';
+    const targetDescription = allMatchingSelected.value
+        ? `semua ${selectedCount.value} siswa pada hasil saat ini`
+        : hasSelection ? `${selectedStudentIds.value.length} siswa yang dipilih` : 'semua siswa pada hasil filter saat ini';
 
     if (!confirm(`${verb} ${targetDescription}?`)) {
 return;
@@ -195,25 +247,13 @@ return;
 
     bulkAction.value = action;
     router.post('/students/bulk/verify', {
-        ...(hasSelection ? { student_ids: selectedStudentIds.value } : {
-            filters: {
-                search: searchQuery.value,
-                classroom_id: selectedClassroom.value,
-                major_id: selectedMajor.value,
-                academic_year_id: selectedAcademicYear.value,
-                citizenship_id: selectedCitizenship.value,
-                gender_id: selectedGender.value,
-                religion_id: selectedReligion.value,
-                student_status_id: selectedStudentStatus.value,
-                blood_type_id: selectedBloodType.value,
-                tab: activeTab.value,
-            },
-        }),
+        ...(allMatchingSelected.value ? { all_matching: true } : {}),
+        ...(allMatchingSelected.value ? { filters: bulkFilters() } : hasSelection ? { student_ids: selectedStudentIds.value } : { filters: bulkFilters() }),
         action,
     }, {
         preserveScroll: true,
         onSuccess: () => {
-            selectedStudentIds.value = [];
+            clearBulkSelection();
 },
         onFinish: () => {
             bulkAction.value = null;
@@ -222,21 +262,21 @@ return;
 };
 
 const handleBulkDelete = () => {
-    if (!selectedStudentIds.value.length) {
+    if (!selectedCount.value) {
 return;
 }
 
-    const count = selectedStudentIds.value.length;
+    const count = selectedCount.value;
 
-    if (!confirm(`Pindahkan ${count} siswa yang dipilih ke tempat sampah?`)) {
+    if (!confirm(`Pindahkan ${allMatchingSelected.value ? 'semua ' : ''}${count} siswa${allMatchingSelected.value ? ' pada hasil saat ini' : ' yang dipilih'} ke tempat sampah?`)) {
 return;
 }
 
     bulkAction.value = 'delete';
-    router.post('/students/bulk/delete', { student_ids: selectedStudentIds.value }, {
+    router.post('/students/bulk/delete', bulkSelection(), {
         preserveScroll: true,
         onSuccess: () => {
-            selectedStudentIds.value = [];
+            clearBulkSelection();
 },
         onFinish: () => {
             bulkAction.value = null;
@@ -245,24 +285,45 @@ return;
 };
 
 const handleBulkForceDelete = () => {
-    if (!selectedStudentIds.value.length) {
+    if (!selectedCount.value) {
 return;
 }
 
-    const count = selectedStudentIds.value.length;
+    const count = selectedCount.value;
 
-    if (!confirm(`Hapus permanen ${count} siswa yang dipilih beserta berkasnya? Tindakan ini tidak dapat dibatalkan.`)) {
+    if (!confirm(`Hapus permanen ${allMatchingSelected.value ? 'semua ' : ''}${count} siswa${allMatchingSelected.value ? ' pada hasil saat ini' : ' yang dipilih'} beserta berkasnya? Tindakan ini tidak dapat dibatalkan.`)) {
 return;
 }
 
     bulkAction.value = 'force-delete';
-    router.post('/students/bulk/force-delete', { student_ids: selectedStudentIds.value }, {
+    router.post('/students/bulk/force-delete', bulkSelection(), {
         preserveScroll: true,
         onSuccess: () => {
-            selectedStudentIds.value = [];
+            clearBulkSelection();
 },
         onFinish: () => {
             bulkAction.value = null;
+},
+    });
+};
+
+const handleBulkRestore = () => {
+    if (!selectedCount.value) {
+return;
+}
+
+    const count = selectedCount.value;
+
+    if (!confirm(`Pulihkan ${allMatchingSelected.value ? 'semua ' : ''}${count} siswa${allMatchingSelected.value ? ' pada hasil saat ini' : ' yang dipilih'}?`)) {
+return;
+}
+
+    bulkAction.value = 'restore';
+    router.post('/students/bulk/restore', bulkSelection(), {
+        preserveScroll: true,
+        onSuccess: clearBulkSelection,
+        onFinish: () => {
+ bulkAction.value = null; 
 },
     });
 };
@@ -358,6 +419,7 @@ watch(
         activeTab,
     ],
     () => {
+        clearBulkSelection();
         handleFilterChange();
     },
 );
@@ -943,10 +1005,14 @@ const shareDocument = async (doc: StudentDocument) => {
 
             <div class="flex flex-wrap items-center gap-3">
                 <div
-                    v-if="activeTab === 'active' && (permissions.manageStudents || permissions.verifyStudents) && (selectedStudentIds.length || permissions.verifyStudents)"
+                    v-if="activeTab === 'active' && (permissions.manageStudents || permissions.verifyStudents) && (selectedCount || permissions.verifyStudents || paginationMeta.total)"
                     class="flex flex-wrap items-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/80 p-2 dark:border-neutral-700 dark:bg-neutral-900/40"
                 >
-                    <span class="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">{{ selectedStudentIds.length ? `${selectedStudentIds.length} siswa dipilih` : 'Semua hasil filter' }}</span>
+                    <span class="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">{{ selectedCount ? `${selectedCount} siswa dipilih` : 'Semua hasil filter' }}</span>
+                    <Button v-if="permissions.manageStudents || permissions.verifyStudents" variant="outline" size="sm" :disabled="bulkAction !== null || !paginationMeta.total" @click="toggleAllMatchingSelection" class="h-9 px-3 text-xs">
+                        <Check v-if="allMatchingSelected" class="mr-2 h-3.5 w-3.5" />
+                        <Users v-else class="mr-2 h-3.5 w-3.5" /> {{ allMatchingSelected ? 'Batalkan pilih semua' : `Pilih semua ${paginationMeta.total} hasil` }}
+                    </Button>
                     <Button v-if="permissions.manageStudents" variant="outline" size="sm" :disabled="bulkAction !== null" @click="handleBulkActivate" class="h-9 border-emerald-300 bg-white px-3 text-xs text-emerald-700 hover:bg-emerald-50 dark:bg-neutral-950">
                         <Loader2 v-if="bulkAction === 'activate'" class="mr-2 h-3.5 w-3.5 animate-spin" />
                         <Check v-else class="mr-2 h-3.5 w-3.5" /> Aktifkan massal
@@ -965,11 +1031,19 @@ const shareDocument = async (doc: StudentDocument) => {
                     </Button>
                 </div>
                 <div
-                    v-if="activeTab === 'trashed' && permissions.forceDelete && selectedStudentIds.length"
+                    v-if="activeTab === 'trashed' && permissions.manageStudents && (selectedCount || paginationMeta.total)"
                     class="flex flex-wrap items-center gap-2.5 rounded-xl border border-red-200 bg-red-50/70 p-2 dark:border-red-900 dark:bg-red-950/20"
                 >
-                    <span class="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">{{ selectedStudentIds.length }} siswa dipilih</span>
-                    <Button variant="destructive" size="sm" :disabled="bulkAction !== null" @click="handleBulkForceDelete" class="h-9 px-3 text-xs">
+                    <span class="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">{{ selectedCount ? `${selectedCount} siswa dipilih` : 'Pilih siswa untuk aksi massal' }}</span>
+                    <Button variant="outline" size="sm" :disabled="bulkAction !== null || !paginationMeta.total" @click="toggleAllMatchingSelection" class="h-9 px-3 text-xs">
+                        <Check v-if="allMatchingSelected" class="mr-2 h-3.5 w-3.5" />
+                        <Users v-else class="mr-2 h-3.5 w-3.5" /> {{ allMatchingSelected ? 'Batalkan pilih semua' : `Pilih semua ${paginationMeta.total} hasil` }}
+                    </Button>
+                    <Button variant="outline" size="sm" :disabled="bulkAction !== null" @click="handleBulkRestore" class="h-9 border-emerald-300 bg-white px-3 text-xs text-emerald-700 hover:bg-emerald-50 dark:bg-neutral-950">
+                        <Loader2 v-if="bulkAction === 'restore'" class="mr-2 h-3.5 w-3.5 animate-spin" />
+                        <RefreshCw v-else class="mr-2 h-3.5 w-3.5" /> Pulihkan massal
+                    </Button>
+                    <Button v-if="permissions.forceDelete" variant="destructive" size="sm" :disabled="bulkAction !== null" @click="handleBulkForceDelete" class="h-9 px-3 text-xs">
                         <Loader2 v-if="bulkAction === 'force-delete'" class="mr-2 h-3.5 w-3.5 animate-spin" />
                         <Trash2 v-else class="mr-2 h-3.5 w-3.5" /> Hapus permanen massal
                     </Button>
@@ -1073,7 +1147,7 @@ const shareDocument = async (doc: StudentDocument) => {
                             class="transition-colors hover:bg-blue-50/40 dark:hover:bg-neutral-800/40"
                         >
                             <td class="p-3 pl-4">
-                                <input type="checkbox" :aria-label="`Pilih ${student.full_name}`" :checked="selectedStudentIds.includes(student.id)" @change="toggleStudentSelection(student.id, $event)" class="h-4 w-4 rounded border-neutral-300 text-blue-600 focus:ring-blue-500" />
+                                <input type="checkbox" :aria-label="`Pilih ${student.full_name}`" :checked="allMatchingSelected || selectedStudentIds.includes(student.id)" @change="toggleStudentSelection(student.id, $event)" class="h-4 w-4 rounded border-neutral-300 text-blue-600 focus:ring-blue-500" />
                             </td>
                             <td class="p-3 pl-4">
                                 <div class="flex items-center gap-3">

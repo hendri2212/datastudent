@@ -54,7 +54,9 @@ class ReligionController extends Controller
     public function destroy(Religion $religion): RedirectResponse
     {
         if ($religion->students()->exists()) {
-            return back()->with('error', 'Tidak dapat menghapus agama karena masih digunakan oleh data siswa.');
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Tidak dapat menghapus agama karena masih digunakan oleh data siswa.']);
+
+            return back();
         }
 
         $religion->delete();

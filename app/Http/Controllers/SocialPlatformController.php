@@ -57,6 +57,12 @@ class SocialPlatformController extends Controller
      */
     public function destroy(SocialPlatform $socialPlatform): RedirectResponse
     {
+        if ($socialPlatform->studentSocials()->withTrashed()->exists()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Platform tidak dapat dihapus karena masih digunakan oleh data media sosial siswa.']);
+
+            return back();
+        }
+
         $socialPlatform->delete();
 
         return back()->with('success', 'Platform media sosial berhasil dihapus.');

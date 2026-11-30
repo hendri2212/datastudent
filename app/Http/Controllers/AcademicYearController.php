@@ -80,7 +80,9 @@ class AcademicYearController extends Controller
     public function destroy(AcademicYear $academicYear): RedirectResponse
     {
         if ($academicYear->enrollments()->exists()) {
-            return back()->with('error', 'Tidak dapat menghapus tahun akademik karena masih digunakan oleh data siswa.');
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Tidak dapat menghapus tahun akademik karena masih digunakan oleh data siswa.']);
+
+            return back();
         }
 
         $academicYear->delete();

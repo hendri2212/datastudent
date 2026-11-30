@@ -32,9 +32,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/', [WelcomeController::class, 'index'])->name('home');
     Route::post('/pendaftaran', [WelcomeController::class, 'store'])->name('welcome.register');
     Route::post('/students', [StudentController::class, 'store'])->name('students.store');
-    Route::put('/students/{student}', [StudentController::class, 'update'])->name('students.update');
-    // POST route untuk file uploads - routes ke same update handler
-    Route::post('/students/{student}', [StudentController::class, 'update']);
+    // POST route supports multipart uploads and avoids duplicate Wayfinder routes.
+    Route::post('/students/{student}', [StudentController::class, 'update'])->name('students.update');
     Route::get('/students/{student}/photo', [StudentController::class, 'photo'])->name('students.photo');
     Route::get('/students/{student}/documents/{document}/preview', [StudentDocumentController::class, 'preview'])->name('students.documents.preview');
     Route::delete('/students/{student}/documents/{document}', [StudentDocumentController::class, 'destroy'])->name('students.documents.destroy');
@@ -59,8 +58,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // ROUTE MANAGEMENT SISWA (KHUSUS ADMIN / OPERATOR)
     // ==========================================
     Route::middleware([RedirectStudentsFromAdminPages::class, 'can:manage-students'])->group(function () {
+        Route::post('/students/bulk/restore', [StudentController::class, 'bulkRestore'])->name('students.bulk-restore');
+
         // Custom Actions untuk Soft Deletes Siswa
-        Route::post('/students/{id}/restore', [StudentController::class, 'restore'])->name('students.restore');
+        Route::post('/students/{id}/restore', [StudentController::class, 'restore'])->whereNumber('id')->name('students.restore');
         Route::delete('/students/{id}/force-delete', [StudentController::class, 'forceDelete'])->middleware('can:force-delete')->name('students.force-delete');
 
         // Route list (index) dan hapus (destroy) khusus Admin

@@ -41,19 +41,17 @@ class WelcomeController extends Controller
         $student = null;
 
         if ($user) {
-            // Cari data siswa berdasarkan user_id atau email user
             $student = Student::with($this->studentDetailRelations())
-                ->where(function ($query) use ($user) {
-                    $query->where('user_id', $user->id);
-                    if (! empty($user->email)) {
-                        $query->orWhere('email', $user->email);
-                    }
-                })
+                ->where('user_id', $user->id)
                 ->first();
 
-            // Jika siswa ditemukan via email namun belum terhubung ke user_id, tautkan secara otomatis
-            if ($student && ! $student->user_id) {
-                $student->update(['user_id' => $user->id]);
+            if (! $student && $user->isStudent() && filled($user->email)) {
+                $matches = Student::where('email', $user->email)->limit(2)->get();
+
+                if ($matches->count() === 1 && $matches->first()->user_id === null) {
+                    $student = $matches->first()->load($this->studentDetailRelations());
+                    $student->update(['user_id' => $user->id]);
+                }
             }
         }
 
@@ -80,7 +78,9 @@ class WelcomeController extends Controller
                 ->exists();
 
             if ($existing) {
-                return redirect()->route('home')->with('error', 'Anda sudah mendaftarkan data siswa.');
+                Inertia::flash('toast', ['type' => 'error', 'message' => 'Anda sudah mendaftarkan data siswa.']);
+
+                return redirect()->route('home');
             }
         }
 

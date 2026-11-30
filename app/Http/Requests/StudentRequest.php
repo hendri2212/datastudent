@@ -32,8 +32,14 @@ class StudentRequest extends FormRequest
                 && filled($student->email)
                 && strcasecmp((string) $student->email, (string) $user->email) === 0;
 
-            if ($isStudentRole && $student->user_id !== $user->id && ! $emailMatches) {
-                return false;
+            if ($isStudentRole) {
+                if ($student->user_id !== null && $student->user_id !== $user->id) {
+                    return false;
+                }
+
+                if ($student->user_id === null && (! $emailMatches || Student::where('email', $user->email)->count() !== 1)) {
+                    return false;
+                }
             }
 
             // Ketika data siswa sudah diverifikasi, role siswa tidak bisa update data, tapi role admin tetap bisa
@@ -66,6 +72,10 @@ class StudentRequest extends FormRequest
     {
         $student = $this->route('student');
         $studentId = $student instanceof Student ? $student->id : null;
+        $emailRules = ['nullable', 'email', 'max:255'];
+        if (! ($student instanceof Student) || strcasecmp((string) $this->input('email'), (string) $student->email) !== 0) {
+            $emailRules[] = Rule::unique('students', 'email')->ignore($studentId);
+        }
 
         return [
             'school_id' => ['required', 'integer', 'exists:schools,id'],
@@ -84,7 +94,7 @@ class StudentRequest extends FormRequest
             'birth_place' => ['required', 'string', 'max:100'],
             'birth_date' => ['required', 'date', 'before_or_equal:today'],
             'phone' => ['nullable', 'string', 'max:25'],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => $emailRules,
             'address' => ['nullable', 'string'],
             'postal_code' => ['nullable', 'string', 'max:10'],
 
@@ -180,6 +190,14 @@ class StudentRequest extends FormRequest
             'new_document_name' => ['nullable', 'string', 'max:255'],
             'new_document_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
             'new_document_notes' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'email.unique' => 'Email sudah digunakan oleh siswa lain.',
         ];
     }
 

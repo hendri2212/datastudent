@@ -307,8 +307,14 @@ class StudentService
                     ->where('student_id', $student->id)
                     ->where('id', $id)
                     ->first();
+                if (! $record) {
+                    throw ValidationException::withMessages(['education_histories' => 'Riwayat pendidikan tidak valid untuk siswa ini.']);
+                }
             } else {
-                $record = new StudentEducationHistory(['student_id' => $student->id]);
+                $record = StudentEducationHistory::withTrashed()
+                    ->where('student_id', $student->id)
+                    ->where('education_level_id', $item['education_level_id'])
+                    ->first() ?? new StudentEducationHistory(['student_id' => $student->id]);
             }
 
             if ($record instanceof StudentEducationHistory) {
@@ -366,8 +372,14 @@ class StudentService
                     ->where('student_id', $student->id)
                     ->where('id', $id)
                     ->first();
+                if (! $record) {
+                    throw ValidationException::withMessages(['socials' => 'Data media sosial tidak valid untuk siswa ini.']);
+                }
             } else {
-                $record = new StudentSocial(['student_id' => $student->id]);
+                $record = StudentSocial::withTrashed()
+                    ->where('student_id', $student->id)
+                    ->where('social_platform_id', $item['social_platform_id'])
+                    ->first() ?? new StudentSocial(['student_id' => $student->id]);
             }
 
             if ($record instanceof StudentSocial) {
@@ -401,6 +413,9 @@ class StudentService
                     ->where('student_id', $student->id)
                     ->where('id', $id)
                     ->first();
+                if (! $record) {
+                    throw ValidationException::withMessages(['achievements' => 'Data prestasi tidak valid untuk siswa ini.']);
+                }
             } else {
                 $record = new StudentAchievement(['student_id' => $student->id]);
             }
@@ -452,6 +467,8 @@ class StudentService
 
         $kept = [];
         foreach ($data['violations'] ?? [] as $item) {
+            // The database column is NOT NULL; an empty form value means zero points.
+            $item['point'] ??= 0;
             $id = $item['id'] ?? null;
 
             if (! empty($id)) {
@@ -460,6 +477,9 @@ class StudentService
                     ->where('student_id', $student->id)
                     ->where('id', $id)
                     ->first();
+                if (! $record) {
+                    throw ValidationException::withMessages(['violations' => 'Data pelanggaran tidak valid untuk siswa ini.']);
+                }
             } else {
                 $record = new StudentViolation(['student_id' => $student->id]);
             }

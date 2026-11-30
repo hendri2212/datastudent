@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { normalizeScore } from '@/lib/utils';
 import {
     store as storeStudent,
     update as updateStudent,
@@ -720,8 +721,12 @@ const addSocial = () => {
     });
 };
 
-const removeSocial = (index: number) => {
-    form.socials.splice(index, 1);
+const removeSocial = (social: StudentSocialForm) => {
+    const index = form.socials.indexOf(social);
+
+    if (index !== -1) {
+form.socials.splice(index, 1);
+}
 };
 
 const addAchievement = () => {
@@ -769,34 +774,7 @@ const handleCertificateFileChange = (event: Event, index: number) => {
 };
 
 const normalizeScoreInput = (edu: EducationHistoryForm) => {
-    if (
-        edu.final_score === null ||
-        edu.final_score === undefined ||
-        edu.final_score === ''
-    ) {
-        edu.final_score = '';
-
-        return;
-    }
-
-    const numericOnly = String(edu.final_score).replace(/[^0-9]/g, '');
-
-    if (!numericOnly) {
-        edu.final_score = '';
-
-        return;
-    }
-
-    if (numericOnly.length <= 2) {
-        edu.final_score = Number(numericOnly).toString();
-
-        return;
-    }
-
-    const integerPart = numericOnly.slice(0, numericOnly.length - 2);
-    const decimalPart = numericOnly.slice(-2);
-    const normalized = Number(`${integerPart}.${decimalPart}`);
-    edu.final_score = normalized.toFixed(2);
+    edu.final_score = normalizeScore(edu.final_score);
 };
 
 const addViolation = () => {
@@ -2194,8 +2172,9 @@ const handleSubmit = async () => {
                                 <Label class="text-xs">Nilai Akhir / IPK</Label>
                                 <Input
                                     type="text"
+                                    inputmode="decimal"
                                     v-model="edu.final_score"
-                                    placeholder="85.50"
+                                    placeholder="100 atau 80,5"
                                     @blur="normalizeScoreInput(edu)"
                                     class="text-sm"
                                 />
@@ -2271,8 +2250,8 @@ const handleSubmit = async () => {
                     </div>
 
                     <div
-                        v-for="(soc, index) in form.socials"
-                        :key="index"
+                        v-for="soc in form.socials"
+                        :key="soc.id ?? form.socials.indexOf(soc)"
                         class="flex flex-col gap-3 rounded-lg border p-3 md:flex-row md:items-center dark:border-neutral-800"
                     >
                         <select
@@ -2303,7 +2282,7 @@ const handleSubmit = async () => {
                             type="button"
                             size="icon"
                             variant="ghost"
-                            @click="removeSocial(index)"
+                            @click="removeSocial(soc)"
                         >
                             <Trash2 class="h-4 w-4 text-red-500" />
                         </Button>

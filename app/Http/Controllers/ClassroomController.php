@@ -7,6 +7,8 @@ use App\Models\Classroom;
 use App\Models\Major;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -157,9 +159,25 @@ class ClassroomController extends Controller
         $validated = $request->validate([
             'major_id' => ['required', 'exists:majors,id'],
             'level' => ['required', 'in:X,XI,XII'],
-            'rombel' => ['required', 'integer', 'min:1', 'max:20'],
+            'rombel' => [
+                'required', 'integer', 'min:1', 'max:20',
+                Rule::unique('classrooms')->where(fn ($query) => $query
+                    ->where('major_id', $request->input('major_id'))
+                    ->where('level', $request->input('level'))
+                    ->where('rombel', $request->input('rombel')))
+                    ->ignore($classroom->id),
+            ],
             'status' => ['required', 'in:Aktif,Nonaktif'],
         ]);
+
+        if ($classroom->enrollments()->exists()
+            && ((int) $validated['major_id'] !== $classroom->major_id
+                || $validated['level'] !== $classroom->level
+                || (int) $validated['rombel'] !== $classroom->rombel)) {
+            throw ValidationException::withMessages([
+                'major_id' => 'Jurusan, tingkat, atau rombel tidak dapat diubah karena kelas sudah memiliki riwayat siswa.',
+            ]);
+        }
 
         /** @var Major $major */
         $major = Major::findOrFail($validated['major_id']);
@@ -180,6 +198,12 @@ class ClassroomController extends Controller
      */
     public function destroy(Classroom $classroom): RedirectResponse
     {
+        if ($classroom->enrollments()->whereHas('student')->exists()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Tidak dapat menghapus kelas karena masih digunakan oleh data siswa.']);
+
+            return back();
+        }
+
         $classroom->delete();
 
         return back()->with('success', 'Kelas dipindahkan ke tempat sampah.');
@@ -202,6 +226,12 @@ class ClassroomController extends Controller
     public function forceDelete(int $id): RedirectResponse
     {
         $classroom = Classroom::onlyTrashed()->findOrFail($id);
+        if ($classroom->enrollments()->exists()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Tidak dapat menghapus kelas karena masih digunakan dalam riwayat siswa.']);
+
+            return back();
+        }
+
         $classroom->forceDelete();
 
         return back()->with('success', 'Kelas dihapus secara permanen.');

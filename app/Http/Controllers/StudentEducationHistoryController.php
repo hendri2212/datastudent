@@ -82,7 +82,16 @@ class StudentEducationHistoryController extends Controller
 
         $certificate = $validated['certificate'] ?? null;
         unset($validated['certificate']);
-        $history = $student->educationHistories()->create($validated);
+        $history = StudentEducationHistory::withTrashed()
+            ->firstOrNew([
+                'student_id' => $student->id,
+                'education_level_id' => $validated['education_level_id'],
+            ]);
+        $history->fill($validated);
+        if ($history->trashed()) {
+            $history->restore();
+        }
+        $history->save();
         if ($certificate) {
             $history->update(['certificate' => $this->uploads->store($certificate, "education_certificates/{$student->id}", 'local')]);
         }

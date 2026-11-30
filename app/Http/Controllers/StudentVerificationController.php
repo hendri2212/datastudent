@@ -12,6 +12,7 @@ class StudentVerificationController extends Controller
     public function bulk(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            'all_matching' => ['sometimes', 'boolean'],
             'student_ids' => ['sometimes', 'array', 'min:1', 'max:100'],
             'student_ids.*' => ['required', 'integer', 'distinct', 'exists:students,id'],
             'action' => ['required', 'in:verify,unverify'],
@@ -29,6 +30,14 @@ class StudentVerificationController extends Controller
         ]);
         $actor = $request->user();
         abort_unless($actor !== null, 401);
+
+        $filterKeys = ['search', 'classroom_id', 'major_id', 'academic_year_id', 'citizenship_id', 'gender_id', 'religion_id', 'student_status_id', 'blood_type_id'];
+        $hasFilter = collect($filterKeys)->contains(fn ($key) => filled($validated['filters'][$key] ?? null));
+        if (empty($validated['student_ids']) && ! $hasFilter && ! ($validated['all_matching'] ?? false)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'student_ids' => 'Pilih siswa atau isi setidaknya satu filter sebelum verifikasi massal.',
+            ]);
+        }
 
         $query = Student::query();
         if (! empty($validated['student_ids'])) {
