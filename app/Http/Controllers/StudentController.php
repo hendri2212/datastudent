@@ -140,6 +140,12 @@ class StudentController extends Controller
             return back()->withErrors(['message' => 'Siswa belum memiliki email. Harap lengkapi email siswa terlebih dahulu pada data siswa.']);
         }
 
+        if (Student::whereRaw('LOWER(email) = LOWER(?)', [$student->email])
+            ->where('id', '!=', $student->id)
+            ->exists()) {
+            return back()->withErrors(['message' => 'Email ini sudah digunakan oleh siswa lain. Gunakan email yang berbeda.']);
+        }
+
         $request->validate([
             'password' => ['nullable', 'string', 'min:8', 'max:255'],
         ]);
@@ -152,9 +158,9 @@ class StudentController extends Controller
             $user->update([
                 'name' => $student->full_name,
                 'role' => UserRole::Student,
-                'password' => Hash::make($password),
                 'email_verified_at' => $user->email_verified_at ?? now(),
             ]);
+            $user->recordPasswordChange($password, $request->user()->name);
         } else {
             $user = User::create([
                 'name' => $student->full_name,
@@ -167,11 +173,6 @@ class StudentController extends Controller
 
         // Hubungkan siswa ini ke akun user
         $student->update(['user_id' => $user->id]);
-
-        // Hubungkan semua record data siswa lain dengan email yang sama ke akun ini
-        Student::where('email', $student->email)
-            ->whereNull('user_id')
-            ->update(['user_id' => $user->id]);
 
         return back()->with('success', "Akun siswa berhasil dibuat/diperbarui! Email: {$user->email}");
     }
@@ -249,7 +250,6 @@ class StudentController extends Controller
 
         DB::transaction(function () use ($students): void {
             foreach ($students as $student) {
-                $student->deleteAssociatedFiles();
                 $student->forceDelete();
             }
         });
@@ -356,8 +356,6 @@ class StudentController extends Controller
             'documents' => fn ($query) => $query->withTrashed(),
             'achievements' => fn ($query) => $query->withTrashed(),
         ])->findOrFail($id);
-
-        $student->deleteAssociatedFiles();
 
         $student->forceDelete();
 

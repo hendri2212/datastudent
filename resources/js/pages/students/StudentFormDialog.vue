@@ -848,23 +848,26 @@ const handleSubmit = async () => {
         }
     }
 
-    const requiredAcademicIds = {
-        school_id: parseNullableId(form.school_id),
-        major_id: parseNullableId(form.major_id),
-        classroom_id: parseNullableId(form.classroom_id),
-        academic_year_id: parseNullableId(form.academic_year_id),
-        student_status_id: parseNullableId(form.student_status_id),
-    };
+    const requiredFields: Array<[string, unknown]> = [
+        ['Nama lengkap', form.full_name],
+        ['NISN (10 digit)', /^\d{10}$/.test(String(form.nisn ?? '').trim())],
+        ['NIS', form.nis],
+        ['Tempat lahir', form.birth_place],
+        ['Tanggal lahir', form.birth_date],
+        ['Jenis kelamin', parseNullableId(form.gender_id)],
+        ['Agama', parseNullableId(form.religion_id)],
+        ['Sekolah', parseNullableId(form.school_id)],
+        ['Jurusan', parseNullableId(form.major_id)],
+        ['Kelas', parseNullableId(form.classroom_id)],
+        ['Tahun ajaran', parseNullableId(form.academic_year_id)],
+        ['Status siswa', parseNullableId(form.student_status_id)],
+    ];
+    const missingFields = requiredFields
+        .filter(([, value]) => value === null || value === undefined || value === false || String(value).trim() === '')
+        .map(([label]) => label);
 
-    const missingRequired = Object.entries(requiredAcademicIds).find(
-        ([, value]) => value === null,
-    );
-
-    if (missingRequired) {
-        const [missingField] = missingRequired;
-        alert(
-            `Field ${missingField.replace(/_/g, ' ')} wajib diisi sebelum menyimpan.`,
-        );
+    if (missingFields.length) {
+        alert(`Data wajib belum lengkap. Lengkapi sebelum menyimpan:\n• ${missingFields.join('\n• ')}`);
         activeTab.value = 'biodata';
 
         return;

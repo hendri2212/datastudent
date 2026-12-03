@@ -72,10 +72,13 @@ class StudentRequest extends FormRequest
     {
         $student = $this->route('student');
         $studentId = $student instanceof Student ? $student->id : null;
-        $emailRules = ['nullable', 'email', 'max:255'];
-        if (! ($student instanceof Student) || strcasecmp((string) $this->input('email'), (string) $student->email) !== 0) {
-            $emailRules[] = Rule::unique('students', 'email')->ignore($studentId);
-        }
+        $emailRules = [
+            'nullable',
+            'email',
+            'max:255',
+            Rule::unique('students', 'email')->ignore($studentId),
+            Rule::unique('users', 'email')->ignore($student instanceof Student ? $student->user_id : null),
+        ];
 
         return [
             'school_id' => ['required', 'integer', 'exists:schools,id'],

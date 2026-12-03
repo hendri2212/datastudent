@@ -30,7 +30,6 @@ use Illuminate\Support\Facades\Route;
 // 1. ROUTE HALAMAN UTAMA (LANDING PAGE)
 Route::middleware(['auth'])->group(function () {
     Route::get('/', [WelcomeController::class, 'index'])->name('home');
-    Route::post('/pendaftaran', [WelcomeController::class, 'store'])->name('welcome.register');
     Route::post('/students', [StudentController::class, 'store'])->name('students.store');
     // POST route supports multipart uploads and avoids duplicate Wayfinder routes.
     Route::post('/students/{student}', [StudentController::class, 'update'])->name('students.update');
@@ -49,6 +48,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('dashboard', DashboardController::class)->middleware(RedirectStudentsFromAdminPages::class)->name('dashboard');
     Route::get('dashboard/activities', [DashboardController::class, 'activities'])->middleware(RedirectStudentsFromAdminPages::class)->name('dashboard.activities');
+    Route::get('dashboard/password-resets', [DashboardController::class, 'passwordResetHistory'])->middleware(RedirectStudentsFromAdminPages::class)->name('dashboard.password-resets');
     Route::get('dashboard/statistics-details', [DashboardController::class, 'statisticsDetails'])->middleware(RedirectStudentsFromAdminPages::class)->name('dashboard.statistics-details');
 
     // ==========================================
@@ -76,6 +76,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // Route Untuk Mengelola Akun Siswa (Student Accounts)
         Route::get('/student-accounts', [StudentAccountController::class, 'index'])->name('student-accounts.index');
         Route::post('/students/{student}/create-account', [StudentAccountController::class, 'createAccount'])->name('students.create-account');
+        Route::post('/students/{student}/reset-password', [StudentAccountController::class, 'resetPassword'])->name('students.reset-password');
         Route::post('/student-accounts/bulk-create', [StudentAccountController::class, 'bulkCreateAccounts'])->name('student-accounts.bulk-create');
 
         // Verifikasi Siswa

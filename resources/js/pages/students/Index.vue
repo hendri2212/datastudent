@@ -974,7 +974,7 @@ const shareDocument = async (doc: StudentDocument) => {
         </div>
 
         <div
-            class="flex flex-col justify-between gap-4 border-b border-neutral-200 pb-2 md:flex-row md:items-center dark:border-neutral-800"
+            class="flex flex-col gap-4 border-b border-neutral-200 pb-2 dark:border-neutral-800"
         >
             <div class="flex items-center gap-4 text-sm font-medium">
                 <button
@@ -1003,10 +1003,10 @@ const shareDocument = async (doc: StudentDocument) => {
                 </button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3">
+            <div class="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
                 <div
                     v-if="activeTab === 'active' && (permissions.manageStudents || permissions.verifyStudents) && (selectedCount || permissions.verifyStudents || paginationMeta.total)"
-                    class="flex flex-wrap items-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/80 p-2 dark:border-neutral-700 dark:bg-neutral-900/40"
+                    class="flex flex-wrap items-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/80 p-2 dark:border-neutral-700 dark:bg-neutral-900/40 xl:flex-nowrap"
                 >
                     <span class="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">{{ selectedCount ? `${selectedCount} siswa dipilih` : 'Semua hasil filter' }}</span>
                     <Button v-if="permissions.manageStudents || permissions.verifyStudents" variant="outline" size="sm" :disabled="bulkAction !== null || !paginationMeta.total" @click="toggleAllMatchingSelection" class="h-9 px-3 text-xs">
@@ -1032,7 +1032,7 @@ const shareDocument = async (doc: StudentDocument) => {
                 </div>
                 <div
                     v-if="activeTab === 'trashed' && permissions.manageStudents && (selectedCount || paginationMeta.total)"
-                    class="flex flex-wrap items-center gap-2.5 rounded-xl border border-red-200 bg-red-50/70 p-2 dark:border-red-900 dark:bg-red-950/20"
+                    class="flex flex-wrap items-center gap-2.5 rounded-xl border border-red-200 bg-red-50/70 p-2 dark:border-red-900 dark:bg-red-950/20 xl:flex-nowrap"
                 >
                     <span class="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">{{ selectedCount ? `${selectedCount} siswa dipilih` : 'Pilih siswa untuk aksi massal' }}</span>
                     <Button variant="outline" size="sm" :disabled="bulkAction !== null || !paginationMeta.total" @click="toggleAllMatchingSelection" class="h-9 px-3 text-xs">
@@ -1048,39 +1048,41 @@ const shareDocument = async (doc: StudentDocument) => {
                         <Trash2 v-else class="mr-2 h-3.5 w-3.5" /> Hapus permanen massal
                     </Button>
                 </div>
-                <div class="relative w-full md:w-72">
-                    <Search
-                        class="absolute top-2.5 left-3 h-4 w-4 text-neutral-400"
-                    />
-                    <Input
-                        v-model="searchQuery"
-                        placeholder="Cari Nama, NISN, NIS, Email..."
-                        class="h-9 pl-9 text-xs"
-                    />
-                </div>
-                <Button
-                    variant="outline"
-                    size="sm"
-                    @click="isFilterModalOpen = true"
-                    class="flex h-9 items-center gap-1.5 border-neutral-300 text-xs"
-                >
-                    <Filter class="h-3.5 w-3.5 text-neutral-500" />
-                    <span>Filter</span>
-                    <Badge
-                        v-if="activeFilterCount > 0"
-                        class="ml-1 h-4 rounded-full bg-blue-600 px-1 text-[9px] text-white"
-                        >{{ activeFilterCount }}</Badge
+                <div class="flex flex-wrap items-center justify-end gap-3 lg:justify-self-end">
+                    <div class="relative w-full md:w-72">
+                        <Search
+                            class="absolute top-2.5 left-3 h-4 w-4 text-neutral-400"
+                        />
+                        <Input
+                            v-model="searchQuery"
+                            placeholder="Cari Nama, NISN, NIS, Email..."
+                            class="h-9 pl-9 text-xs"
+                        />
+                    </div>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        @click="isFilterModalOpen = true"
+                        class="flex h-9 items-center gap-1.5 border-neutral-300 text-xs"
                     >
-                </Button>
-                <Button
-                    v-if="activeFilterCount > 0 || searchQuery"
-                    variant="ghost"
-                    size="sm"
-                    @click="handleResetFilters"
-                    class="h-9 text-xs text-rose-600 hover:bg-rose-50"
-                >
-                    <RefreshCw class="mr-1 h-3.5 w-3.5" /> Reset
-                </Button>
+                        <Filter class="h-3.5 w-3.5 text-neutral-500" />
+                        <span>Filter</span>
+                        <Badge
+                            v-if="activeFilterCount > 0"
+                            class="ml-1 h-4 rounded-full bg-blue-600 px-1 text-[9px] text-white"
+                            >{{ activeFilterCount }}</Badge
+                        >
+                    </Button>
+                    <Button
+                        v-if="activeFilterCount > 0 || searchQuery"
+                        variant="ghost"
+                        size="sm"
+                        @click="handleResetFilters"
+                        class="h-9 text-xs text-rose-600 hover:bg-rose-50"
+                    >
+                        <RefreshCw class="mr-1 h-3.5 w-3.5" /> Reset
+                    </Button>
+                </div>
             </div>
         </div>
 
@@ -1780,7 +1782,7 @@ const shareDocument = async (doc: StudentDocument) => {
                                 {{ selectedStudent.birth_place || '-'
                                 }}{{
                                     selectedStudent.birth_date
-                                        ? `, ${selectedStudent.birth_date}`
+                                        ? `, ${new Date(selectedStudent.birth_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`
                                         : ''
                                 }}
                             </span>

@@ -37,13 +37,29 @@ class StudentAccountController extends Controller
         })
         ->when($request->status === 'no_account', function ($q) {
             $q->whereNull('user_id');
+        })
+        ->when($request->reset_status === 'requested', function ($q) {
+            $q->whereHas('user', fn ($user) => $user->whereNotNull('password_reset_requested_at'));
+        })
+        ->when($request->reset_status === 'pending', function ($q) {
+            $q->whereHas('user', fn ($user) => $user
+                ->whereNotNull('password_reset_requested_at')
+                ->where(function ($query) {
+                    $query->whereNull('password_reset_completed_at')
+                        ->orWhereColumn('password_reset_completed_at', '<', 'password_reset_requested_at');
+                }));
+        })
+        ->when($request->reset_status === 'completed', function ($q) {
+            $q->whereHas('user', fn ($user) => $user
+                ->whereNotNull('password_reset_requested_at')
+                ->whereColumn('password_reset_completed_at', '>=', 'password_reset_requested_at'));
         });
 
         $students = $query->paginate(15)->withQueryString();
 
         return Inertia::render('studentsaccount/Index', [
             'students' => $students,
-            'filters'  => $request->only(['search', 'status']),
+            'filters'  => $request->only(['search', 'status', 'reset_status']),
         ]);
     }
 
@@ -135,6 +151,19 @@ class StudentAccountController extends Controller
         });
 
         return redirect()->back()->with('success', "Berhasil membuat {$createdCount} akun siswa.");
+    }
+
+    public function resetPassword(Request $request, Student $student): RedirectResponse
+    {
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'max:255', 'confirmed'],
+        ]);
+
+        abort_if(! $student->user, 422, 'Siswa belum memiliki akun login.');
+
+        $student->user->recordPasswordChange($validated['password'], $request->user()->name);
+
+        return back()->with('success', 'Password siswa berhasil diperbarui.');
     }
 
     /**

@@ -22,6 +22,7 @@ type AgeGroup = { label: string; total: number };
 type Birthday = { id: number; name: string; date: string; age: number; daysUntil: number };
 type Activity = { id: number; name: string; action: string; date: string | null; type: 'created' | 'updated' | 'verified' | 'unverified' | 'deleted' | 'restored' | string; actorName: string; actorRole: string; description?: string | null; changes?: Record<string, { old: string | null; new: string | null }> | null };
 type ActivityResponse = { data: Activity[]; currentPage: number; lastPage: number; total: number };
+type PasswordResetEntry = { id: number; studentName: string; requestedAt: string | null; completedAt: string | null; changedBy: string | null; status: 'pending' | 'completed' };
 type StudentDetailRow = { id: number; name: string; age: number; birthdayAge: number; birthDate: string; nextBirthday: string; daysUntil: number; classroomId: number | null; majorId: number | null; classroom: string; major: string; gender: string; religion: string };
 type StatisticsDetailsResponse = { data: StudentDetailRow[]; summary: Record<string, NamedCount[]> | null; filters: { majors: Array<{ id: number; name: string }>; classrooms: Array<{ id: number; name: string; majorId: number | null }> }; currentPage: number; lastPage: number; total: number };
 
@@ -34,7 +35,103 @@ const props = defineProps<{
     ageGroups: AgeGroup[];
     upcomingBirthdays: Birthday[];
     recentActivity: Activity[];
+    passwordResetHistory: PasswordResetEntry[];
 }>();
+
+const passwordResetFilter = ref('');
+const passwordResetRows = ref<PasswordResetEntry[]>(props.passwordResetHistory);
+const passwordResetLoading = ref(false);
+const passwordResetError = ref(false);
+const isPasswordResetDialogOpen = ref(false);
+const passwordResetHistoryFilter = ref('');
+const passwordResetHistoryRows = ref<PasswordResetEntry[]>([]);
+const passwordResetHistoryPage = ref(1);
+const passwordResetHistoryLastPage = ref(1);
+const passwordResetHistoryTotal = ref(0);
+const passwordResetHistoryLoading = ref(false);
+const passwordResetHistoryError = ref(false);
+let passwordResetRequestId = 0;
+let passwordResetHistoryRequestId = 0;
+
+const loadPasswordResetHistory = async (page = 1, all = false) => {
+    const requestId = all ? ++passwordResetHistoryRequestId : ++passwordResetRequestId;
+    const isCurrentRequest = () => requestId === (all ? passwordResetHistoryRequestId : passwordResetRequestId);
+    const status = all ? passwordResetHistoryFilter.value : passwordResetFilter.value;
+    const params = new URLSearchParams({ page: String(page) });
+
+    if (all) {
+params.set('all', '1');
+}
+
+    if (status) {
+params.set('status', status);
+}
+
+    if (all) {
+        passwordResetHistoryLoading.value = true;
+        passwordResetHistoryError.value = false;
+    } else {
+        passwordResetLoading.value = true;
+        passwordResetError.value = false;
+    }
+
+    try {
+        const response = await fetch(`/dashboard/password-resets?${params.toString()}`, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+
+        if (!response.ok) {
+throw new Error('Gagal memuat riwayat ganti password.');
+}
+
+        const result = await response.json() as { data: PasswordResetEntry[]; currentPage: number; lastPage: number; total: number };
+
+        if (isCurrentRequest()) {
+            if (all) {
+                passwordResetHistoryRows.value = result.data;
+                passwordResetHistoryPage.value = result.currentPage;
+                passwordResetHistoryLastPage.value = result.lastPage;
+                passwordResetHistoryTotal.value = result.total;
+            } else {
+                passwordResetRows.value = result.data;
+            }
+        }
+    } catch {
+        if (isCurrentRequest()) {
+            if (all) {
+passwordResetHistoryError.value = true;
+} else {
+passwordResetError.value = true;
+}
+        }
+    } finally {
+        if (isCurrentRequest()) {
+            if (all) {
+passwordResetHistoryLoading.value = false;
+} else {
+passwordResetLoading.value = false;
+}
+        }
+    }
+};
+
+const openPasswordResetHistory = () => {
+    isPasswordResetDialogOpen.value = true;
+
+    if (passwordResetHistoryFilter.value === passwordResetFilter.value) {
+        void loadPasswordResetHistory(1, true);
+    } else {
+        passwordResetHistoryFilter.value = passwordResetFilter.value;
+    }
+};
+
+watch(passwordResetFilter, () => void loadPasswordResetHistory());
+watch(passwordResetHistoryFilter, () => {
+    if (isPasswordResetDialogOpen.value) {
+void loadPasswordResetHistory(1, true);
+}
+});
 
 const isActivityDialogOpen = ref(false);
 const selectedActivity = ref<Activity | null>(null);
@@ -510,6 +607,43 @@ const formatActivityDate = (date: string | null) => date ? activityDateFormat.fo
                 <div v-else class="mt-5 rounded-xl bg-slate-50 p-8 text-center text-sm text-slate-500 dark:bg-slate-800/60">Aktivitas baru akan tercatat di sini setelah data siswa ditambahkan, diperbarui, atau diverifikasi.</div>
             </article>
 
+            <article class="dashboard-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:col-span-2" style="--card-order: 7">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                        <h2 class="font-semibold text-slate-900 dark:text-white">Riwayat perubahan password</h2>
+                        <p class="mt-1 text-sm text-slate-500">Permintaan lupa password dan penggantian langsung oleh siswa atau admin.</p>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <select v-model="passwordResetFilter" class="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" aria-label="Filter riwayat ganti password">
+                            <option value="">Semua status</option>
+                            <option value="pending">Belum diganti</option>
+                            <option value="completed">Sudah diganti</option>
+                        </select>
+                        <Button variant="outline" size="sm" class="h-9 shrink-0" @click="openPasswordResetHistory">Lihat semua</Button>
+                    </div>
+                </div>
+                <div class="mt-4 overflow-hidden rounded-xl border border-slate-100 dark:border-slate-800">
+                    <div v-if="passwordResetRows.length" class="divide-y divide-slate-100 dark:divide-slate-800">
+                        <div v-for="entry in passwordResetRows" :key="entry.id" class="flex items-center gap-3 px-3 py-3">
+                            <span class="grid size-9 shrink-0 place-items-center rounded-full" :class="entry.status === 'completed' ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-300'">
+                                <span class="size-2 rounded-full" :class="entry.status === 'completed' ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-medium text-slate-800 dark:text-slate-200">{{ entry.studentName }}</p>
+                                <p class="text-xs text-slate-400">{{ entry.requestedAt ? `Diminta ${formatActivityDate(entry.requestedAt)}` : `Diubah ${formatActivityDate(entry.completedAt)}` }}</p>
+                                <p v-if="entry.changedBy" class="text-xs text-slate-500">Diubah oleh {{ entry.changedBy }}</p>
+                            </div>
+                            <span :class="entry.status === 'completed' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'" class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium">
+                                {{ entry.status === 'completed' ? 'Sudah diganti' : 'Belum diganti' }}
+                            </span>
+                        </div>
+                    </div>
+                    <div v-else-if="passwordResetLoading" class="p-7 text-center text-sm text-slate-500">Memuat riwayat...</div>
+                    <div v-else-if="passwordResetError" class="p-7 text-center text-sm text-rose-600">Riwayat gagal dimuat. <button type="button" class="font-semibold underline" @click="loadPasswordResetHistory()">Coba lagi</button></div>
+                    <div v-else class="p-7 text-center text-sm text-slate-500">Belum ada permintaan dengan status ini.</div>
+                </div>
+            </article>
+
             <article class="dashboard-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:col-span-2" style="--card-order: 8">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -650,6 +784,45 @@ const formatActivityDate = (date: string | null) => date ? activityDateFormat.fo
             </article>
 
         </section>
+
+        <Dialog v-model:open="isPasswordResetDialogOpen">
+            <DialogContent class="flex h-[min(78vh,680px)] max-h-[85vh] flex-col gap-0 sm:max-w-2xl">
+                <DialogHeader class="shrink-0 border-b border-slate-100 pb-4 dark:border-slate-800">
+                    <DialogTitle>Semua riwayat perubahan password</DialogTitle>
+                    <DialogDescription>Permintaan reset dan penggantian password langsung, termasuk tanggal serta pelakunya. Password tidak ditampilkan.</DialogDescription>
+                </DialogHeader>
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-xs text-slate-500">{{ passwordResetHistoryTotal }} permintaan</p>
+                    <select v-model="passwordResetHistoryFilter" class="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" aria-label="Filter semua riwayat ganti password">
+                        <option value="">Semua status</option>
+                        <option value="pending">Belum diganti</option>
+                        <option value="completed">Sudah diganti</option>
+                    </select>
+                </div>
+                <div class="mt-3 min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-800">
+                    <div v-if="passwordResetHistoryRows.length" class="divide-y divide-slate-100 dark:divide-slate-800">
+                        <div v-for="entry in passwordResetHistoryRows" :key="entry.id" class="flex items-center gap-3 px-4 py-3">
+                            <span class="size-2 shrink-0 rounded-full" :class="entry.status === 'completed' ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+                            <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{{ entry.studentName }}</p><p class="text-xs text-slate-500">{{ entry.requestedAt ? `Diminta ${formatActivityDate(entry.requestedAt)}` : `Diubah ${formatActivityDate(entry.completedAt)}` }}</p><p v-if="entry.changedBy" class="mt-0.5 text-xs text-slate-500">Diubah oleh {{ entry.changedBy }}</p></div>
+                            <div class="shrink-0 text-right">
+                                <p :class="entry.status === 'completed' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'" class="text-xs font-semibold">{{ entry.status === 'completed' ? 'Sudah diganti' : 'Belum diganti' }}</p>
+                                <p v-if="entry.completedAt" class="mt-0.5 text-xs text-slate-400">{{ formatActivityDate(entry.completedAt) }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div v-else-if="passwordResetHistoryLoading" class="p-8 text-center text-sm text-slate-500">Memuat riwayat...</div>
+                    <div v-else-if="passwordResetHistoryError" class="p-8 text-center text-sm text-rose-600">Riwayat gagal dimuat. <button type="button" class="font-semibold underline" @click="loadPasswordResetHistory(passwordResetHistoryPage, true)">Coba lagi</button></div>
+                    <div v-else class="p-8 text-center text-sm text-slate-500">Tidak ada permintaan dengan status ini.</div>
+                </div>
+                <DialogFooter class="mt-4 shrink-0 sm:justify-between">
+                    <span class="self-center text-xs text-slate-500">{{ passwordResetHistoryTotal ? `Halaman ${passwordResetHistoryPage} dari ${passwordResetHistoryLastPage}` : 'Tidak ada riwayat' }}</span>
+                    <div class="flex gap-2">
+                        <Button variant="outline" size="sm" :disabled="passwordResetHistoryLoading || passwordResetHistoryPage <= 1" @click="loadPasswordResetHistory(passwordResetHistoryPage - 1, true)">Sebelumnya</Button>
+                        <Button variant="outline" size="sm" :disabled="passwordResetHistoryLoading || passwordResetHistoryPage >= passwordResetHistoryLastPage" @click="loadPasswordResetHistory(passwordResetHistoryPage + 1, true)">Berikutnya</Button>
+                    </div>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
 
         <Dialog v-model:open="isActivityDialogOpen">
             <DialogContent class="flex h-[min(78vh,680px)] max-h-[85vh] flex-col gap-0 sm:max-w-2xl">

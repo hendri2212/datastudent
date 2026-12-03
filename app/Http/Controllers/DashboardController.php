@@ -10,6 +10,7 @@ use App\Models\StudentLog;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,7 +36,7 @@ class DashboardController extends Controller
             ->get(['id', 'full_name', 'birth_date', 'gender_id', 'religion_id'])
             ->map(function (Student $student) use ($today): array {
                 $birthDate = $student->birth_date;
-                $age = $birthDate->age;
+                $age = $birthDate->diffInYears($today);
                 $birthdayThisYear = Carbon::create($today->year, $birthDate->month, 1)
                     ->day(min($birthDate->day, Carbon::create($today->year, $birthDate->month, 1)->daysInMonth));
                 $nextBirthday = $birthdayThisYear->lt($today) ? $birthdayThisYear->copy()->addYear() : $birthdayThisYear;
@@ -44,7 +45,7 @@ class DashboardController extends Controller
                     'id' => $student->id,
                     'name' => $student->full_name,
                     'age' => $age,
-                    'birthdayAge' => $age + ($nextBirthday->year > $today->year ? 1 : 0),
+                    'birthdayAge' => $birthDate->diffInYears($nextBirthday),
                     'birthDate' => $birthDate->toDateString(),
                     'nextBirthday' => $nextBirthday->toDateString(),
                     'daysUntil' => (int) $today->diffInDays($nextBirthday),
@@ -160,6 +161,25 @@ class DashboardController extends Controller
         ]);
     }
 
+    public function passwordResetHistory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['nullable', 'in:pending,completed'],
+            'all' => ['nullable', 'boolean'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $rows = $this->passwordResetQuery($validated['status'] ?? '')
+            ->paginate(($validated['all'] ?? false) ? 15 : 8, ['*'], 'page', $validated['page'] ?? 1);
+
+        return response()->json([
+            'data' => $rows->getCollection()->map(fn ($row) => $this->formatPasswordResetRow($row)),
+            'currentPage' => $rows->currentPage(),
+            'lastPage' => $rows->lastPage(),
+            'total' => $rows->total(),
+        ]);
+    }
+
     public function __invoke(): Response
     {
         $students = Student::query()->whereHas('currentEnrollment');
@@ -182,7 +202,7 @@ class DashboardController extends Controller
 
         foreach ($studentDates as $student) {
             $birthDate = $student->birth_date;
-            $age = $birthDate->age;
+            $age = $birthDate->diffInYears($today);
             $ageGroupIndex = match (true) {
                 $age <= 15 => 0,
                 $age <= 17 => 1,
@@ -202,7 +222,7 @@ class DashboardController extends Controller
                     'id' => $student->id,
                     'name' => $student->full_name,
                     'date' => $nextBirthday->toDateString(),
-                    'age' => $age + ($nextBirthday->year > $today->year ? 1 : 0),
+                    'age' => $birthDate->diffInYears($nextBirthday),
                     'daysUntil' => $daysUntilBirthday,
                 ];
             }
@@ -228,6 +248,11 @@ class DashboardController extends Controller
                 'actorName' => $log->user->name ?? 'Sistem',
                 'actorRole' => $log->user->role->value ?? 'system',
             ]);
+
+        $passwordResetHistory = $this->passwordResetQuery('')
+            ->limit(8)
+            ->get()
+            ->map(fn ($row) => $this->formatPasswordResetRow($row));
 
         $genderCounts = (clone $students)
             ->join('genders', 'students.gender_id', '=', 'genders.id')
@@ -354,10 +379,67 @@ class DashboardController extends Controller
             'ageGroups' => $ageGroups,
             'upcomingBirthdays' => $birthdays,
             'recentActivity' => $activities,
+            'passwordResetHistory' => $passwordResetHistory,
             'genderCounts' => $genderCounts,
             'religionCounts' => $religionCounts,
             'majorCounts' => $majorCounts,
             'classrooms' => $classrooms,
         ]);
+    }
+
+    private function passwordResetQuery(string $status): QueryBuilder
+    {
+        $changes = DB::table('password_change_histories as history')
+            ->join('students as student', 'student.user_id', '=', 'history.user_id')
+            ->whereNull('student.deleted_at')
+            ->selectRaw("history.id, student.full_name as student_name, history.requested_at, history.changed_at, history.changed_by, 'completed' as status, history.changed_at as sort_at");
+
+        $pending = DB::table('students as student')
+            ->join('users as account', 'student.user_id', '=', 'account.id')
+            ->whereNull('student.deleted_at')
+            ->whereNotNull('account.password_reset_requested_at')
+            ->where(function ($query) {
+                $query->whereNull('account.password_reset_completed_at')
+                    ->orWhereColumn('account.password_reset_completed_at', '<', 'account.password_reset_requested_at');
+            })
+            ->selectRaw("-account.id as id, student.full_name as student_name, account.password_reset_requested_at as requested_at, NULL as changed_at, NULL as changed_by, 'pending' as status, account.password_reset_requested_at as sort_at");
+
+        if ($status === 'pending') {
+            $records = $pending;
+        } elseif ($status === 'completed') {
+            $records = $changes;
+        } else {
+            $records = $changes->unionAll($pending);
+        }
+
+        return DB::query()->fromSub($records, 'password_history')
+            ->orderByDesc('sort_at')
+            ->orderByDesc('id');
+    }
+
+    /**
+     * @return array{
+     *     id: int|string,
+     *     studentName: string,
+     *     requestedAt: string|null,
+     *     completedAt: string|null,
+     *     changedBy: string|null,
+     *     status: 'pending'|'completed'
+     * }
+     */
+    private function formatPasswordResetRow(\stdClass $row): array
+    {
+        $requestedAt = $row->requested_at === null
+            ? null
+            : Carbon::parse($row->requested_at, 'UTC')->toIso8601String();
+
+        return [
+            'id' => $row->id,
+            'studentName' => $row->student_name,
+            'requestedAt' => $requestedAt,
+            'completedAt' => $row->changed_at === null ? null : Carbon::parse($row->changed_at, 'UTC')->toIso8601String(),
+            'changedBy' => $row->changed_by,
+            'status' => $row->status,
+        ];
     }
 }

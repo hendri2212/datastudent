@@ -764,27 +764,34 @@ return;
 
 const handleSubmit = async () => {
     if (isReadOnlyForStudent.value) {
+        alert('Perubahan tidak dapat disimpan karena data siswa sudah diverifikasi. Hubungi admin sekolah jika perlu memperbarui data.');
+
         return;
     }
 
-    const requiredAcademicIds = {
-        school_id: parseNullableId(studentForm.school_id),
-        major_id: parseNullableId(studentForm.major_id),
-        classroom_id: parseNullableId(studentForm.classroom_id),
-        academic_year_id: parseNullableId(studentForm.academic_year_id),
-        student_status_id: parseNullableId(studentForm.student_status_id),
-    };
+    const requiredFields: Array<[string, unknown, string]> = [
+        ['Nama lengkap', studentForm.full_name, 'biodata'],
+        ['NISN (10 digit)', /^\d{10}$/.test(String(studentForm.nisn ?? '').trim()), 'biodata'],
+        ['NIS', studentForm.nis, 'biodata'],
+        ['Tempat lahir', studentForm.birth_place, 'biodata'],
+        ['Tanggal lahir', studentForm.birth_date, 'biodata'],
+        ['Jenis kelamin', parseNullableId(studentForm.gender_id), 'biodata'],
+        ['Agama', parseNullableId(studentForm.religion_id), 'biodata'],
+        ['Sekolah', parseNullableId(studentForm.school_id), 'biodata'],
+        ['Jurusan', parseNullableId(studentForm.major_id), 'biodata'],
+        ['Kelas', parseNullableId(studentForm.classroom_id), 'biodata'],
+        ['Tahun ajaran', parseNullableId(studentForm.academic_year_id), 'biodata'],
+        ['Status siswa', parseNullableId(studentForm.student_status_id), 'biodata'],
+        ['Nama ayah', studentForm.family.father_name, 'family'],
+        ['Nama ibu', studentForm.family.mother_name, 'family'],
+        ['Nama penanggung jawab', studentForm.family.emergency_contact_name, 'family'],
+    ];
+    const missingFields = requiredFields
+        .filter(([, value]) => value === null || value === undefined || value === false || String(value).trim() === '');
 
-    const missingRequired = Object.entries(requiredAcademicIds).find(
-        ([, value]) => value === null,
-    );
-
-    if (missingRequired) {
-        const [missingField] = missingRequired;
-        alert(
-            `Field ${missingField.replace(/_/g, ' ')} wajib dipilih pada langkah Biodata sebelum menyimpan.`,
-        );
-        goToStep(steps.findIndex((s) => s.id === 'biodata'));
+    if (missingFields.length) {
+        alert(`Data wajib belum lengkap. Lengkapi sebelum menyimpan:\n• ${missingFields.map(([label]) => label).join('\n• ')}`);
+        goToStep(steps.findIndex((step) => step.id === missingFields[0][2]));
 
         return;
     }
@@ -900,11 +907,25 @@ const handleSubmit = async () => {
         studentForm.post(updateStudent.url(props.student.id), {
             onSuccess: onSuccessHandler,
             onError: handleFormErrors,
+            onHttpException: (response) => {
+                if (response.status === 403) {
+                    alert('Perubahan tidak dapat disimpan. Akun Anda tidak memiliki izin untuk mengubah data siswa ini. Hubungi admin sekolah.');
+
+                    return false;
+                }
+            },
         });
     } else {
         studentForm.post(storeStudent.url(), {
             onSuccess: onSuccessHandler,
             onError: handleFormErrors,
+            onHttpException: (response) => {
+                if (response.status === 403) {
+                    alert('Perubahan tidak dapat disimpan. Akun Anda tidak memiliki izin untuk mengubah data siswa ini. Hubungi admin sekolah.');
+
+                    return false;
+                }
+            },
         });
     }
 };
@@ -973,7 +994,7 @@ const labelClass = 'text-[11px] font-semibold text-neutral-600 dark:text-neutral
                 </div>
             </div>
 
-            <form @submit.prevent="handleSubmit" class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-white shadow-sm dark:border-neutral-800/80 dark:bg-neutral-900">
+            <form novalidate @submit.prevent="handleSubmit" class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-white shadow-sm dark:border-neutral-800/80 dark:bg-neutral-900">
                 <div class="min-h-0 flex-1 overflow-y-auto p-6 sm:p-8">
                     
                     <div v-if="isReadOnlyForStudent" class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
@@ -1627,7 +1648,7 @@ const labelClass = 'text-[11px] font-semibold text-neutral-600 dark:text-neutral
                         <Button v-if="!isLastStep" type="button" @click="nextStep" class="h-9 px-4 text-xs rounded-lg bg-neutral-900 text-white hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-medium">
                             Lanjut <ChevronRight class="ml-1 h-3.5 w-3.5" />
                         </Button>
-                        <Button v-else type="submit" :disabled="isFormProcessing || isReadOnlyForStudent" class="h-9 px-5 text-xs rounded-lg bg-neutral-900 text-white hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                        <Button v-else type="submit" :disabled="isFormProcessing" class="h-9 px-5 text-xs rounded-lg bg-neutral-900 text-white hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
                             <Loader2 v-if="isFormProcessing" class="mr-2 h-3.5 w-3.5 animate-spin" />
                             <span v-if="isReadOnlyForStudent">Data Terverifikasi (Terkunci)</span>
                             <span v-else>Simpan Perubahan</span>

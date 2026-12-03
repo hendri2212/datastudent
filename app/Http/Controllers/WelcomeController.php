@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
-use App\Http\Requests\StudentRequest;
 use App\Models\AcademicYear;
 use App\Models\BloodType;
 use App\Models\Citizenship;
@@ -20,21 +18,12 @@ use App\Models\School;
 use App\Models\SocialPlatform;
 use App\Models\Student;
 use App\Models\StudentStatus;
-use App\Services\StudentDocumentService;
-use App\Services\StudentService;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class WelcomeController extends Controller
 {
-    public function __construct(
-        protected StudentService $studentService,
-        protected StudentDocumentService $documentService
-    ) {}
-
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -63,105 +52,6 @@ class WelcomeController extends Controller
             $this->masterData() 
         ));
     }
-
-    public function store(StudentRequest $request): RedirectResponse
-    {
-        $user = $request->user();
-
-        if ($user && $this->isStudentRole($user)) {
-            $existing = Student::where('user_id', $user->id)
-                ->orWhere(function ($q) use ($user) {
-                    if (! empty($user->email)) {
-                        $q->where('email', $user->email);
-                    }
-                })
-                ->exists();
-
-            if ($existing) {
-                Inertia::flash('toast', ['type' => 'error', 'message' => 'Anda sudah mendaftarkan data siswa.']);
-
-                return redirect()->route('home');
-            }
-        }
-
-        $data = $request->validated();
-
-        $student = $this->studentService->create($data, $user?->id);
-
-        $this->uploadFromForm($request, $student);
-
-        if ($user && $this->isStudentRole($user)) {
-            return redirect()->route('home')->with('success', 'Pendaftaran berhasil! Data kamu telah kami terima.');
-        }
-
-        return redirect()->back()->with('success', 'Data siswa berhasil ditambahkan.');
-    }
-
-    private function isStudentRole(?User $user): bool
-    {
-        if (! $user) {
-            return false;
-        }
-
-        return $user->isStudent() || in_array($user->role->value, ['siswa', 'student', \App\Enums\UserRole::Student], true);
-    }
-    private function uploadFromForm(Request $request, Student $student): void
-{
-    // --- 1. HANDLE FOTO PROFIL ---
-    // Cek 'photo_file' (dari Welcome.vue) ATAU 'photo' (form biasa)
-    $photoFile = $request->file('photo_file') ?? $request->file('photo');
-
-    if ($photoFile instanceof UploadedFile) {
-        $path = $photoFile->store("students/{$student->id}/photo", 'public');
-        $student->update(['photo' => $path]);
-    }
-
-    // --- 2. HANDLE DOKUMEN TUNGGAL (dari Welcome.vue) ---
-    if ($request->hasFile('new_document_file') && $request->filled('document_type_id')) {
-        $docFile = $request->file('new_document_file');
-        
-        if ($docFile instanceof UploadedFile) {
-            $this->documentService->upload(
-                student: $student,
-                documentTypeId: (int) $request->input('document_type_id'),
-                file: $docFile,
-                notes: is_string($request->input('new_document_notes'))
-                    ? $request->input('new_document_notes')
-                    : (is_string($request->input('new_document_name')) ? $request->input('new_document_name') : null),
-                uploadedBy: $request->user()?->id,
-                disk: 'public'
-            );
-        }
-    }
-
-    // --- 3. HANDLE DOKUMEN ARRAY / BATCH (jika ada form lain yang memakai array) ---
-    if ($request->hasFile('documents')) {
-        /** @var array<mixed, mixed> $documents */
-        $documents = $request->file('documents');
-
-        foreach ($documents as $key => $doc) {
-            if (is_array($doc) && isset($doc['file'], $doc['document_type_id']) && $doc['file'] instanceof UploadedFile) {
-                $this->documentService->upload(
-                    student: $student,
-                    documentTypeId: (int) $doc['document_type_id'],
-                    file: $doc['file'],
-                    notes: is_string($doc['notes'] ?? null) ? $doc['notes'] : null,
-                    uploadedBy: $request->user()?->id,
-                    disk: 'public'
-                );
-            } elseif ($doc instanceof UploadedFile) {
-                $this->documentService->upload(
-                    student: $student,
-                    documentTypeId: (int) $key,
-                    file: $doc,
-                    notes: null,
-                    uploadedBy: $request->user()?->id,
-                    disk: 'public'
-                );
-            }
-        }
-    }
-}
 
     /**
      * @return array{

@@ -35,7 +35,13 @@ interface StudentAccountItem {
     user_id: number | null;
     classroom?: { name: string };
     major?: { name: string };
-    user?: { id: number; email: string; name: string };
+    user?: {
+        id: number;
+        email: string;
+        name: string;
+        password_reset_requested_at: string | null;
+        password_reset_completed_at: string | null;
+    };
 }
 
 interface PaginatedData<T> {
@@ -51,18 +57,22 @@ interface PaginatedData<T> {
 
 const props = defineProps<{
     students: PaginatedData<StudentAccountItem>;
-    filters?: { search?: string; status?: string };
+    filters?: { search?: string; status?: string; reset_status?: string };
 }>();
 
 // State Reactive
 const searchQuery = ref(props.filters?.search || '');
 const statusFilter = ref(props.filters?.status || '');
+const resetStatusFilter = ref(props.filters?.reset_status || '');
 
 // Modal States
 const isSingleModalOpen = ref(false);
 const isBulkModalOpen = ref(false);
+const isResetModalOpen = ref(false);
 const selectedStudent = ref<StudentAccountItem | null>(null);
 const defaultPassword = ref('12345678');
+const resetPassword = ref('');
+const resetPasswordConfirmation = ref('');
 const isSubmitting = ref(false);
 const copiedKey = ref<string | null>(null);
 
@@ -83,6 +93,11 @@ return student.email.trim();
     return `${student.nisn || student.nis || student.id}@siswa.belajar.id`;
 };
 
+const formatDate = (value: string) => new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+}).format(new Date(value));
+
 // Handler Filter & Search Auto-debounce
 let searchTimeout: ReturnType<typeof setTimeout>;
 const handleFilterChange = () => {
@@ -93,6 +108,7 @@ const handleFilterChange = () => {
             {
                 search: searchQuery.value,
                 status: statusFilter.value,
+                reset_status: resetStatusFilter.value,
             },
             {
                 preserveState: true,
@@ -103,13 +119,14 @@ const handleFilterChange = () => {
     }, 300);
 };
 
-watch([searchQuery, statusFilter], () => {
+watch([searchQuery, statusFilter, resetStatusFilter], () => {
     handleFilterChange();
 });
 
 const handleResetFilter = () => {
     searchQuery.value = '';
     statusFilter.value = '';
+    resetStatusFilter.value = '';
 };
 
 // Clipboard Helper
@@ -136,6 +153,13 @@ const openSingleModal = (student: StudentAccountItem) => {
 const openBulkModal = () => {
     defaultPassword.value = '12345678';
     isBulkModalOpen.value = true;
+};
+
+const openResetModal = (student: StudentAccountItem) => {
+    selectedStudent.value = student;
+    resetPassword.value = '';
+    resetPasswordConfirmation.value = '';
+    isResetModalOpen.value = true;
 };
 
 // Submit Handlers
@@ -184,6 +208,26 @@ const handleBulkCreateAccounts = () => {
         },
     );
 };
+
+const handleResetPassword = () => {
+    if (!selectedStudent.value) {
+return;
+}
+
+    isSubmitting.value = true;
+    router.post(`/students/${selectedStudent.value.id}/reset-password`, {
+        password: resetPassword.value,
+        password_confirmation: resetPasswordConfirmation.value,
+    }, {
+        preserveScroll: true,
+        onSuccess: () => {
+ isResetModalOpen.value = false; selectedStudent.value = null; 
+},
+        onFinish: () => {
+ isSubmitting.value = false; 
+},
+    });
+};
 </script>
 
 <template>
@@ -231,8 +275,18 @@ const handleBulkCreateAccounts = () => {
                     <option value="has_account">Sudah Memiliki Akun</option>
                     <option value="no_account">Belum Memiliki Akun</option>
                 </select>
+                <select
+                    v-model="resetStatusFilter"
+                    aria-label="Filter permintaan ganti password"
+                    class="h-9 rounded-md border border-neutral-200 bg-white px-3 py-1 text-xs text-neutral-700 focus:outline-none dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300"
+                >
+                    <option value="">Semua Permintaan Password</option>
+                    <option value="requested">Ada Permintaan</option>
+                    <option value="pending">Belum Diganti</option>
+                    <option value="completed">Sudah Diganti</option>
+                </select>
                 <Button
-                    v-if="searchQuery || statusFilter"
+                    v-if="searchQuery || statusFilter || resetStatusFilter"
                     variant="ghost"
                     size="sm"
                     @click="handleResetFilter"
@@ -245,20 +299,21 @@ const handleBulkCreateAccounts = () => {
 
         <!-- Tabel Akun Siswa -->
         <div class="overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs whitespace-nowrap">
+            <div class="min-h-[640px] overflow-x-auto">
+                <table class="w-full min-w-[1100px] text-left text-xs whitespace-nowrap">
                     <thead class="border-b border-neutral-200 bg-neutral-50/80 font-medium text-neutral-600 dark:border-neutral-800 dark:bg-neutral-800/40 dark:text-neutral-400">
                         <tr>
                             <th class="py-3 px-4 uppercase tracking-wider text-[11px]">Nama Siswa</th>
                             <th class="py-3 px-4 uppercase tracking-wider text-[11px]">Kelas & NISN</th>
                             <th class="py-3 px-4 uppercase tracking-wider text-[11px]">Email Akses</th>
                             <th class="py-3 px-4 uppercase tracking-wider text-[11px]">Status Akun</th>
+                            <th class="py-3 px-4 uppercase tracking-wider text-[11px]">Permintaan Ganti Password</th>
                             <th class="py-3 px-4 text-center uppercase tracking-wider text-[11px]">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-neutral-100 dark:divide-neutral-800">
                         <tr v-if="props.students.data.length === 0">
-                            <td colspan="5" class="p-10 text-center text-xs text-neutral-500">
+                            <td colspan="6" class="h-[520px] p-10 text-center text-xs text-neutral-500">
                                 <div class="flex flex-col items-center justify-center gap-2">
                                     <Users class="h-8 w-8 text-neutral-300 dark:text-neutral-700" />
                                     <p class="font-medium text-neutral-600 dark:text-neutral-400">Data siswa tidak ditemukan.</p>
@@ -303,6 +358,24 @@ const handleBulkCreateAccounts = () => {
                                     <UserX class="h-3 w-3" /> Belum Dibuat
                                 </span>
                             </td>
+                            <td class="py-3 px-4">
+                                <template v-if="student.user?.password_reset_requested_at">
+                                    <div class="text-[11px] text-neutral-600 dark:text-neutral-300">
+                                        {{ formatDate(student.user.password_reset_requested_at) }}
+                                    </div>
+                                    <span
+                                        :class="student.user.password_reset_completed_at && new Date(student.user.password_reset_completed_at) >= new Date(student.user.password_reset_requested_at)
+                                            ? 'text-emerald-700 dark:text-emerald-400'
+                                            : 'text-amber-700 dark:text-amber-400'"
+                                        class="text-[11px] font-medium"
+                                    >
+                                        {{ student.user.password_reset_completed_at && new Date(student.user.password_reset_completed_at) >= new Date(student.user.password_reset_requested_at)
+                                            ? `Sudah diganti (${formatDate(student.user.password_reset_completed_at)})`
+                                            : 'Belum diganti' }}
+                                    </span>
+                                </template>
+                                <span v-else class="text-[11px] text-neutral-400">Belum ada permintaan</span>
+                            </td>
                             <td class="py-3 px-4 text-center">
                                 <Button
                                     v-if="!student.user_id"
@@ -314,6 +387,9 @@ const handleBulkCreateAccounts = () => {
                                     <KeyRound class="mr-1 h-3 w-3 text-neutral-500" /> Buat Akun
                                 </Button>
                                 <div v-else class="flex items-center justify-center gap-1">
+                                    <Button size="sm" variant="outline" class="h-7 px-2.5 text-[11px]" @click="openResetModal(student)">
+                                        <KeyRound class="mr-1 h-3 w-3" /> Ganti Password
+                                    </Button>
                                     <Button
                                         variant="ghost"
                                         size="icon"
@@ -402,6 +478,23 @@ const handleBulkCreateAccounts = () => {
                     <Loader2 v-if="isSubmitting" class="mr-1.5 h-3.5 w-3.5 animate-spin" />
                     <span>Proses Buat Akun</span>
                 </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+
+    <Dialog :open="isResetModalOpen" @update:open="isResetModalOpen = $event">
+        <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>Ganti password siswa</DialogTitle>
+                <DialogDescription>Atur password baru untuk {{ selectedStudent?.full_name }}.</DialogDescription>
+            </DialogHeader>
+            <div class="space-y-3 py-2">
+                <div class="space-y-1"><label class="text-sm font-medium">Password baru</label><Input v-model="resetPassword" type="password" autocomplete="new-password" minlength="8" /></div>
+                <div class="space-y-1"><label class="text-sm font-medium">Konfirmasi password</label><Input v-model="resetPasswordConfirmation" type="password" autocomplete="new-password" minlength="8" /></div>
+            </div>
+            <DialogFooter>
+                <Button variant="outline" @click="isResetModalOpen = false">Batal</Button>
+                <Button :disabled="isSubmitting || resetPassword.length < 8 || resetPassword !== resetPasswordConfirmation" @click="handleResetPassword">Simpan password</Button>
             </DialogFooter>
         </DialogContent>
     </Dialog>

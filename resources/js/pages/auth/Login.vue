@@ -17,7 +17,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
 
@@ -45,7 +44,7 @@ const showPassword = ref(false);
                 </div>
                 <div>
                     <span class="block text-base font-black tracking-wider uppercase leading-none">
-                        Sistem <span class="font-light">Pendaftaran</span>
+                        Sistem <span class="font-light">Data Siswa</span>
                     </span>
                     <span class="text-xs font-medium text-neutral-500">Portal Akses Pengguna</span>
                 </div>
@@ -62,7 +61,7 @@ const showPassword = ref(false);
                     </div>
                     <h1 class="text-3xl font-black tracking-tight md:text-5xl">Selamat Datang</h1>
                     <p class="text-base text-neutral-500">
-                        Masukkan email dan kata sandi Anda untuk mengakses portal pendaftaran.
+                        Masukkan email dan kata sandi untuk mengakses portal siswa.
                     </p>
                 </div>
 
@@ -160,13 +159,6 @@ const showPassword = ref(false);
                     </Button>
                 </Form>
 
-                <!-- Footer Sign up Link -->
-                <div class="w-full rounded-2xl border border-neutral-200 bg-neutral-50 p-5 text-center text-sm">
-                    <span class="text-neutral-500">Belum memiliki akun pendaftaran?</span>
-                    <TextLink :href="register()" :tabindex="5" class="ml-1.5 font-bold text-black hover:underline">
-                        Daftar Baru
-                    </TextLink>
-                </div>
             </div>
         </main>
 

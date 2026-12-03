@@ -5,11 +5,13 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
+use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
@@ -45,10 +47,51 @@ class User extends Authenticatable implements PasskeyUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'password_reset_requested_at' => 'datetime',
+            'password_reset_completed_at' => 'datetime',
+            'password_changed_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'role' => UserRole::class,
         ];
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new ResetPasswordNotification($token));
+
+        $this->forceFill([
+            'password_reset_requested_at' => now(),
+            'password_reset_completed_at' => null,
+        ])->save();
+    }
+
+    public function recordPasswordChange(string $password, string $changedBy): void
+    {
+        DB::transaction(function () use ($password, $changedBy): void {
+            $requestedAt = $this->password_reset_requested_at;
+            $completedAt = $this->password_reset_completed_at;
+            if ($requestedAt && $completedAt && $completedAt >= $requestedAt) {
+                $requestedAt = null;
+            }
+
+            $changedAt = now();
+            $this->forceFill([
+                'password' => $password,
+                'password_reset_completed_at' => $changedAt,
+                'password_changed_at' => $changedAt,
+                'password_changed_by' => $changedBy,
+            ])->save();
+
+            DB::table('password_change_histories')->insert([
+                'user_id' => $this->id,
+                'requested_at' => $requestedAt,
+                'changed_at' => $changedAt,
+                'changed_by' => $changedBy,
+                'created_at' => $changedAt,
+                'updated_at' => $changedAt,
+            ]);
+        });
     }
 
     public function isAdmin(): bool
