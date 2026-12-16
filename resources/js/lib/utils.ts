@@ -12,9 +12,15 @@ export function toUrl(href: NonNullable<InertiaLinkProps['href']>) {
 }
 
 export function normalizeScore(value: unknown): string {
-    const input = String(value ?? '').trim().replace(',', '.');
+    const input = String(value ?? '')
+        .trim()
+        .replace(',', '.');
 
-    if (!input || !/^\d{1,3}(?:\.\d{1,2})?$/.test(input) || Number(input) > 100) {
+    if (
+        !input ||
+        !/^\d{1,3}(?:\.\d{1,2})?$/.test(input) ||
+        Number(input) > 100
+    ) {
         return input;
     }
 

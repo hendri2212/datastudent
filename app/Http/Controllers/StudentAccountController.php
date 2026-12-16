@@ -124,11 +124,11 @@ class StudentAccountController extends Controller
                 $email = $this->resolveStudentEmail($student);
 
                 // Keep generated emails tied to the student's NISN when a collision occurs.
-                if (User::where('email', $email)->exists()) {
+                if ($this->emailInUse($email, $student->id)) {
                     [$local, $domain] = explode('@', $email, 2);
                     $email = "{$local}+{$student->id}@{$domain}";
                     $suffix = 1;
-                    while (User::where('email', $email)->exists()) {
+                    while ($this->emailInUse($email, $student->id)) {
                         $email = "{$local}+{$student->id}-{$suffix}@{$domain}";
                         $suffix++;
                     }
@@ -182,5 +182,11 @@ class StudentAccountController extends Controller
         $identifier = trim((string) ($student->nisn ?: $student->nis ?: $student->id));
 
         return $identifier . '@erapor.id';
+    }
+
+    private function emailInUse(string $email, int $studentId): bool
+    {
+        return User::where('email', $email)->exists()
+            || Student::withTrashed()->where('email', $email)->where('id', '!=', $studentId)->exists();
     }
 }

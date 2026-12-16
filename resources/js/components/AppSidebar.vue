@@ -58,19 +58,25 @@ const mainNavItems: NavItem[] = [
 ];
 
 const page = usePage();
-const canManageStudents = computed(() => Boolean((page.props as any).auth?.permissions?.manageStudents));
-const canManageAcademics = computed(() => Boolean((page.props as any).auth?.permissions?.manageAcademics));
-const visibleMainNavItems = computed(() => mainNavItems.filter((item) => {
-    if (item.title === 'Dashboard') {
-return canManageStudents.value || canManageAcademics.value;
-}
+const canManageStudents = computed(() =>
+    Boolean((page.props as any).auth?.permissions?.manageStudents),
+);
+const canManageAcademics = computed(() =>
+    Boolean((page.props as any).auth?.permissions?.manageAcademics),
+);
+const visibleMainNavItems = computed(() =>
+    mainNavItems.filter((item) => {
+        if (item.title === 'Dashboard') {
+            return canManageStudents.value || canManageAcademics.value;
+        }
 
-    if (item.title === 'Jurusan' || item.title === 'Kelas') {
-return canManageAcademics.value;
-}
+        if (item.title === 'Jurusan' || item.title === 'Kelas') {
+            return canManageAcademics.value;
+        }
 
-    return canManageStudents.value;
-}));
+        return canManageStudents.value;
+    }),
+);
 
 const footerNavItems: NavItem[] = [
     {
@@ -92,7 +98,13 @@ const footerNavItems: NavItem[] = [
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton size="lg" as-child>
-                        <Link :href="canManageStudents || canManageAcademics ? dashboard() : '/'">
+                        <Link
+                            :href="
+                                canManageStudents || canManageAcademics
+                                    ? dashboard()
+                                    : '/'
+                            "
+                        >
                             <AppLogo />
                         </Link>
                     </SidebarMenuButton>

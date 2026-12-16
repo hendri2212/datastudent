@@ -38,6 +38,15 @@ class StudentService
             $this->validateAcademicHierarchy($data);
             $before = $this->studentChangeSnapshot($student);
             $student->update($this->studentAttributes($data));
+            if ($student->user_id !== null && array_key_exists('email', $data)) {
+                $account = $student->user;
+                if ($account && $account->email !== $student->email) {
+                    $account->forceFill([
+                        'email' => $student->email,
+                        'email_verified_at' => null,
+                    ])->save();
+                }
+            }
             $this->syncEnrollment($student, $data);
             $this->syncRelations($student, $data, $actorId, false);
             $after = $this->studentChangeSnapshot($student->fresh());
@@ -325,10 +334,13 @@ class StudentService
                 $record->save();
 
                 if ($certificate instanceof \Illuminate\Http\UploadedFile && $certificate->isValid()) {
-                    if ($record->certificate && Storage::disk('local')->exists($record->certificate)) {
-                        Storage::disk('local')->delete($record->certificate);
+                    $newPath = $this->uploads->store($certificate, "education_certificates/{$student->id}", 'local');
+                    $oldPath = $record->certificate;
+                    DB::afterRollBack(static fn () => Storage::disk('local')->delete($newPath));
+                    $record->update(['certificate' => $newPath]);
+                    if ($oldPath && $oldPath !== $newPath) {
+                        DB::afterCommit(static fn () => Storage::disk('local')->delete($oldPath));
                     }
-                    $record->update(['certificate' => $this->uploads->store($certificate, "education_certificates/{$student->id}", 'local')]);
                 }
 
                 $kept[] = $record->id;
@@ -428,10 +440,13 @@ class StudentService
                 $record->save();
 
                 if ($certificate instanceof \Illuminate\Http\UploadedFile && $certificate->isValid()) {
-                    if ($record->certificate && Storage::disk('public')->exists($record->certificate)) {
-                        Storage::disk('public')->delete($record->certificate);
+                    $newPath = $this->uploads->store($certificate, "certificates/{$student->id}", 'public');
+                    $oldPath = $record->certificate;
+                    DB::afterRollBack(static fn () => Storage::disk('public')->delete($newPath));
+                    $record->update(['certificate' => $newPath]);
+                    if ($oldPath && $oldPath !== $newPath) {
+                        DB::afterCommit(static fn () => Storage::disk('public')->delete($oldPath));
                     }
-                    $record->update(['certificate' => $this->uploads->store($certificate, "certificates/{$student->id}", 'public')]);
                 }
 
                 $kept[] = $record->id;

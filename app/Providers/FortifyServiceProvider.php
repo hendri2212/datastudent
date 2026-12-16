@@ -8,13 +8,17 @@ use App\Http\Responses\LoginResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use App\Models\User;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -31,6 +35,22 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Event::listen(Logout::class, function (Logout $event): void {
+            if ($event->guard !== 'web' || ! $event->user instanceof User || ! request()->hasSession()) {
+                return;
+            }
+
+            $sessionToken = request()->session()->get('auth_session_token');
+            if (! is_string($sessionToken)) {
+                return;
+            }
+
+            User::query()
+                ->whereKey($event->user->getAuthIdentifier())
+                ->where('session_token', $sessionToken)
+                ->update(['session_token' => null, 'session_last_seen_at' => null]);
+        });
+
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
@@ -43,6 +63,16 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
+        Fortify::authenticateUsing(function (Request $request): ?User {
+            $email = Str::lower((string) $request->input(Fortify::username()));
+            $user = User::where('email', $email)->first();
+
+            if (! $user || ! $user->is_active || ! Hash::check((string) $request->input('password'), $user->password)) {
+                return null;
+            }
+
+            return $user;
+        });
     }
 
     /**

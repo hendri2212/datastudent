@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Religion;
+use App\Models\Student;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -53,7 +54,7 @@ class ReligionController extends Controller
 
     public function destroy(Religion $religion): RedirectResponse
     {
-        if ($religion->students()->exists()) {
+        if (Student::withTrashed()->where('religion_id', $religion->id)->exists()) {
             Inertia::flash('toast', ['type' => 'error', 'message' => 'Tidak dapat menghapus agama karena masih digunakan oleh data siswa.']);
 
             return back();

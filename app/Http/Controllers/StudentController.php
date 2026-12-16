@@ -103,10 +103,14 @@ class StudentController extends Controller
     public function store(StudentRequest $request): RedirectResponse
     {
         $data = $request->validated();
-        $student = $this->students->create($data, $request->user()?->id);
+        $user = $request->user();
+        if ($user?->isStudent()) {
+            $data['user_id'] = $user->id;
+        }
+
+        $student = $this->students->create($data, $user?->id);
         $this->uploadFromForm($request, $student, $data);
 
-        $user = $request->user();
         if ($user?->isStudent() || ! $user?->can('manage-students')) {
             return redirect()->route('home')->with('success', 'Data siswa berhasil disimpan.');
         }
@@ -509,14 +513,20 @@ class StudentController extends Controller
         // 1. Handle photo upload
         $photo = $request->file('photo_file');
         if ($photo !== null) {
-            if ($student->photo && Storage::disk('public')->exists($student->photo)) {
-                Storage::disk('public')->delete($student->photo);
-            }
-
             $path = $photo->store("student_photos/{$student->id}", 'public');
             if (is_string($path)) {
-                $student->photo = $path;
-                $student->save();
+                $oldPath = $student->photo;
+                try {
+                    $student->photo = $path;
+                    $student->save();
+                } catch (\Throwable $exception) {
+                    Storage::disk('public')->delete($path);
+
+                    throw $exception;
+                }
+                if ($oldPath && $oldPath !== $path) {
+                    Storage::disk('public')->delete($oldPath);
+                }
             }
         }
 

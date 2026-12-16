@@ -48,8 +48,15 @@ const props = withDefaults(defineProps<Props>(), {
 
 const page = usePage();
 const auth = computed(() => page.props.auth);
-const canOpenAdminPages = computed(() => Boolean((auth.value as any)?.permissions?.manageStudents || (auth.value as any)?.permissions?.manageAcademics));
-const visibleMainNavItems = computed(() => canOpenAdminPages.value ? mainNavItems : []);
+const canOpenAdminPages = computed(() =>
+    Boolean(
+        (auth.value as any)?.permissions?.manageStudents ||
+        (auth.value as any)?.permissions?.manageAcademics,
+    ),
+);
+const visibleMainNavItems = computed(() =>
+    canOpenAdminPages.value ? mainNavItems : [],
+);
 const { isCurrentUrl, whenCurrentUrl } = useCurrentUrl();
 
 const activeItemStyles =
@@ -148,7 +155,10 @@ const rightNavItems: NavItem[] = [
                     </Sheet>
                 </div>
 
-                <Link :href="canOpenAdminPages ? dashboard() : '/'" class="flex items-center gap-x-2">
+                <Link
+                    :href="canOpenAdminPages ? dashboard() : '/'"
+                    class="flex items-center gap-x-2"
+                >
                     <AppLogo />
                 </Link>
 

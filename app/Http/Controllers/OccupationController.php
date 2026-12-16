@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Occupation;
+use App\Models\StudentFamily;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -52,6 +53,16 @@ class OccupationController extends Controller
 
     public function destroy(Occupation $occupation): RedirectResponse
     {
+        if (StudentFamily::withTrashed()->where(function ($query) use ($occupation): void {
+            $query->where('father_occupation_id', $occupation->id)
+                ->orWhere('mother_occupation_id', $occupation->id)
+                ->orWhere('guardian_occupation_id', $occupation->id);
+        })->exists()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Pekerjaan tidak dapat dihapus karena masih digunakan oleh data keluarga siswa.']);
+
+            return back();
+        }
+
         $occupation->delete();
 
         return back()->with('success', 'Data pekerjaan berhasil dihapus.');

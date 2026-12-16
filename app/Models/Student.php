@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Storage;
+use App\Enums\UserRole;
 
 class Student extends Model
 {
@@ -18,6 +19,37 @@ class Student extends Model
         static::deleting(function (Student $student) {
             if ($student->isForceDeleting()) {
                 $student->deleteAssociatedFiles();
+
+                return;
+            }
+
+            $user = $student->user_id
+                ? $student->user
+                : User::query()->where('email', $student->email)->where('role', UserRole::Student)->first();
+
+            if ($user?->isStudent()) {
+                $user->forceFill(['is_active' => false])->save();
+            }
+        });
+
+        static::restored(function (Student $student): void {
+            $user = $student->user_id
+                ? $student->user
+                : User::query()->where('email', $student->email)->where('role', UserRole::Student)->first();
+
+            if (! $user?->isStudent()) {
+                return;
+            }
+
+            $otherTrashedProfiles = Student::onlyTrashed()
+                ->where(function ($query) use ($user): void {
+                    $query->where('user_id', $user->id)
+                        ->orWhere('email', $user->email);
+                })
+                ->exists();
+
+            if (! $otherTrashedProfiles) {
+                $user->forceFill(['is_active' => true])->save();
             }
         });
     }

@@ -50,7 +50,7 @@ import {
     destroy as destroyStudent,
     detail as studentDetail,
     forceDelete as forceDeleteStudent,
-    index as studentsIndex, 
+    index as studentsIndex,
     restore as restoreStudent,
     unverify as unverifyStudent,
     verify as verifyStudent,
@@ -133,17 +133,39 @@ const isFilterModalOpen = ref(false);
 const isFormModalOpen = ref(false);
 const isDeleteModalOpen = ref(false);
 const isDetailModalOpen = ref(false);
-const previewItem = ref<{ url: string; title: string; isPdf: boolean } | null>(null);
+const previewItem = ref<{ url: string; title: string; isPdf: boolean } | null>(
+    null,
+);
 
 const selectedStudent = ref<Student | null>(null);
 const selectedStudentIds = ref<number[]>([]);
 const allMatchingSelected = ref(false);
 const isSubmitting = ref(false);
-const bulkAction = ref<'activate' | 'delete' | 'restore' | 'force-delete' | 'verify' | 'unverify' | null>(null);
+const bulkAction = ref<
+    | 'activate'
+    | 'delete'
+    | 'restore'
+    | 'force-delete'
+    | 'verify'
+    | 'unverify'
+    | null
+>(null);
 const isLoadingStudentDetail = ref(false);
+let studentDetailRequestId = 0;
 const copiedKey = ref<string | null>(null);
-const allVisibleSelected = computed(() => studentList.value.length > 0 && (allMatchingSelected.value || studentList.value.every((student) => selectedStudentIds.value.includes(student.id))));
-const selectedCount = computed(() => allMatchingSelected.value ? paginationMeta.value.total : selectedStudentIds.value.length);
+const allVisibleSelected = computed(
+    () =>
+        studentList.value.length > 0 &&
+        (allMatchingSelected.value ||
+            studentList.value.every((student) =>
+                selectedStudentIds.value.includes(student.id),
+            )),
+);
+const selectedCount = computed(() =>
+    allMatchingSelected.value
+        ? paginationMeta.value.total
+        : selectedStudentIds.value.length,
+);
 
 const bulkFilters = () => ({
     search: searchQuery.value,
@@ -158,9 +180,10 @@ const bulkFilters = () => ({
     tab: activeTab.value,
 });
 
-const bulkSelection = () => allMatchingSelected.value
-    ? { all_matching: true, filters: bulkFilters() }
-    : { student_ids: selectedStudentIds.value };
+const bulkSelection = () =>
+    allMatchingSelected.value
+        ? { all_matching: true, filters: bulkFilters() }
+        : { student_ids: selectedStudentIds.value };
 
 const clearBulkSelection = () => {
     selectedStudentIds.value = [];
@@ -176,7 +199,7 @@ watch(
     () => studentList.value.map((student) => student.id).join(','),
     () => {
         selectedStudentIds.value = [];
-},
+    },
 );
 
 const toggleStudentSelection = (studentId: number, event: Event) => {
@@ -184,7 +207,9 @@ const toggleStudentSelection = (studentId: number, event: Event) => {
 
     if (allMatchingSelected.value) {
         allMatchingSelected.value = false;
-        selectedStudentIds.value = studentList.value.map((student) => student.id).filter((id) => checked || id !== studentId);
+        selectedStudentIds.value = studentList.value
+            .map((student) => student.id)
+            .filter((id) => checked || id !== studentId);
 
         return;
     }
@@ -202,8 +227,8 @@ const togglePageSelection = (event: Event) => {
         clearBulkSelection();
 
         if (checked) {
-selectedStudentIds.value = visibleIds;
-}
+            selectedStudentIds.value = visibleIds;
+        }
 
         return;
     }
@@ -215,22 +240,27 @@ selectedStudentIds.value = visibleIds;
 
 const handleBulkActivate = () => {
     if (!selectedCount.value) {
-return;
-}
+        return;
+    }
 
-    if (allMatchingSelected.value && !confirm(`Aktifkan semua ${selectedCount.value} siswa pada hasil saat ini?`)) {
-return;
-}
+    if (
+        allMatchingSelected.value &&
+        !confirm(
+            `Aktifkan semua ${selectedCount.value} siswa pada hasil saat ini?`,
+        )
+    ) {
+        return;
+    }
 
     bulkAction.value = 'activate';
     router.post('/students/bulk/activate', bulkSelection(), {
         preserveScroll: true,
         onSuccess: () => {
             clearBulkSelection();
-},
+        },
         onFinish: () => {
             bulkAction.value = null;
-},
+        },
     });
 };
 
@@ -239,92 +269,114 @@ const handleBulkVerification = (action: 'verify' | 'unverify') => {
     const hasSelection = selectedStudentIds.value.length > 0;
     const targetDescription = allMatchingSelected.value
         ? `semua ${selectedCount.value} siswa pada hasil saat ini`
-        : hasSelection ? `${selectedStudentIds.value.length} siswa yang dipilih` : 'semua siswa pada hasil filter saat ini';
+        : hasSelection
+          ? `${selectedStudentIds.value.length} siswa yang dipilih`
+          : 'semua siswa pada hasil filter saat ini';
 
     if (!confirm(`${verb} ${targetDescription}?`)) {
-return;
-}
+        return;
+    }
 
     bulkAction.value = action;
-    router.post('/students/bulk/verify', {
-        ...(allMatchingSelected.value ? { all_matching: true } : {}),
-        ...(allMatchingSelected.value ? { filters: bulkFilters() } : hasSelection ? { student_ids: selectedStudentIds.value } : { filters: bulkFilters() }),
-        action,
-    }, {
-        preserveScroll: true,
-        onSuccess: () => {
-            clearBulkSelection();
-},
-        onFinish: () => {
-            bulkAction.value = null;
-},
-    });
+    router.post(
+        '/students/bulk/verify',
+        {
+            ...(allMatchingSelected.value ? { all_matching: true } : {}),
+            ...(allMatchingSelected.value
+                ? { filters: bulkFilters() }
+                : hasSelection
+                  ? { student_ids: selectedStudentIds.value }
+                  : { filters: bulkFilters() }),
+            action,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                clearBulkSelection();
+            },
+            onFinish: () => {
+                bulkAction.value = null;
+            },
+        },
+    );
 };
 
 const handleBulkDelete = () => {
     if (!selectedCount.value) {
-return;
-}
+        return;
+    }
 
     const count = selectedCount.value;
 
-    if (!confirm(`Pindahkan ${allMatchingSelected.value ? 'semua ' : ''}${count} siswa${allMatchingSelected.value ? ' pada hasil saat ini' : ' yang dipilih'} ke tempat sampah?`)) {
-return;
-}
+    if (
+        !confirm(
+            `Pindahkan ${allMatchingSelected.value ? 'semua ' : ''}${count} siswa${allMatchingSelected.value ? ' pada hasil saat ini' : ' yang dipilih'} ke tempat sampah?`,
+        )
+    ) {
+        return;
+    }
 
     bulkAction.value = 'delete';
     router.post('/students/bulk/delete', bulkSelection(), {
         preserveScroll: true,
         onSuccess: () => {
             clearBulkSelection();
-},
+        },
         onFinish: () => {
             bulkAction.value = null;
-},
+        },
     });
 };
 
 const handleBulkForceDelete = () => {
     if (!selectedCount.value) {
-return;
-}
+        return;
+    }
 
     const count = selectedCount.value;
 
-    if (!confirm(`Hapus permanen ${allMatchingSelected.value ? 'semua ' : ''}${count} siswa${allMatchingSelected.value ? ' pada hasil saat ini' : ' yang dipilih'} beserta berkasnya? Tindakan ini tidak dapat dibatalkan.`)) {
-return;
-}
+    if (
+        !confirm(
+            `Hapus permanen ${allMatchingSelected.value ? 'semua ' : ''}${count} siswa${allMatchingSelected.value ? ' pada hasil saat ini' : ' yang dipilih'} beserta berkasnya? Tindakan ini tidak dapat dibatalkan.`,
+        )
+    ) {
+        return;
+    }
 
     bulkAction.value = 'force-delete';
     router.post('/students/bulk/force-delete', bulkSelection(), {
         preserveScroll: true,
         onSuccess: () => {
             clearBulkSelection();
-},
+        },
         onFinish: () => {
             bulkAction.value = null;
-},
+        },
     });
 };
 
 const handleBulkRestore = () => {
     if (!selectedCount.value) {
-return;
-}
+        return;
+    }
 
     const count = selectedCount.value;
 
-    if (!confirm(`Pulihkan ${allMatchingSelected.value ? 'semua ' : ''}${count} siswa${allMatchingSelected.value ? ' pada hasil saat ini' : ' yang dipilih'}?`)) {
-return;
-}
+    if (
+        !confirm(
+            `Pulihkan ${allMatchingSelected.value ? 'semua ' : ''}${count} siswa${allMatchingSelected.value ? ' pada hasil saat ini' : ' yang dipilih'}?`,
+        )
+    ) {
+        return;
+    }
 
     bulkAction.value = 'restore';
     router.post('/students/bulk/restore', bulkSelection(), {
         preserveScroll: true,
         onSuccess: clearBulkSelection,
         onFinish: () => {
- bulkAction.value = null; 
-},
+            bulkAction.value = null;
+        },
     });
 };
 
@@ -443,48 +495,49 @@ const handleExport = () => {
     const params = new URLSearchParams();
 
     if (searchQuery.value) {
-params.append('search', searchQuery.value);
-}
+        params.append('search', searchQuery.value);
+    }
 
     if (selectedClassroom.value) {
-params.append('classroom_id', String(selectedClassroom.value));
-}
+        params.append('classroom_id', String(selectedClassroom.value));
+    }
 
     if (selectedMajor.value) {
-params.append('major_id', String(selectedMajor.value));
-}
+        params.append('major_id', String(selectedMajor.value));
+    }
 
     if (selectedAcademicYear.value) {
-params.append('academic_year_id', String(selectedAcademicYear.value));
-}
+        params.append('academic_year_id', String(selectedAcademicYear.value));
+    }
 
     if (selectedCitizenship.value) {
-params.append('citizenship_id', String(selectedCitizenship.value));
-}
+        params.append('citizenship_id', String(selectedCitizenship.value));
+    }
 
     if (selectedGender.value) {
-params.append('gender_id', String(selectedGender.value));
-}
+        params.append('gender_id', String(selectedGender.value));
+    }
 
     if (selectedReligion.value) {
-params.append('religion_id', String(selectedReligion.value));
-}
+        params.append('religion_id', String(selectedReligion.value));
+    }
 
     if (selectedStudentStatus.value) {
-params.append('student_status_id', String(selectedStudentStatus.value));
-}
+        params.append('student_status_id', String(selectedStudentStatus.value));
+    }
 
     if (selectedBloodType.value) {
-params.append('blood_type_id', String(selectedBloodType.value));
-}
+        params.append('blood_type_id', String(selectedBloodType.value));
+    }
 
     if (activeTab.value) {
-params.append('tab', activeTab.value);
-}
+        params.append('tab', activeTab.value);
+    }
 
-    const baseUrl = typeof studentsIndex?.url === 'function' 
-        ? studentsIndex.url() 
-        : '/students'; 
+    const baseUrl =
+        typeof studentsIndex?.url === 'function'
+            ? studentsIndex.url()
+            : '/students';
 
     const queryString = params.toString();
     const exportUrl = `${baseUrl}/export${queryString ? `?${queryString}` : ''}`;
@@ -499,6 +552,7 @@ const handleOpenCreateModal = () => {
 };
 
 const loadStudentDetail = async (student: Student): Promise<Student> => {
+    const requestId = ++studentDetailRequestId;
     isLoadingStudentDetail.value = true;
 
     try {
@@ -513,20 +567,32 @@ const loadStudentDetail = async (student: Student): Promise<Student> => {
 
         return ((await response.json()) as { student: Student }).student;
     } finally {
-        isLoadingStudentDetail.value = false;
+        if (requestId === studentDetailRequestId) {
+            isLoadingStudentDetail.value = false;
+        }
     }
 };
 
 const handleOpenDetailModal = async (student: Student) => {
     selectedStudent.value = student;
     isDetailModalOpen.value = true;
-    selectedStudent.value = await loadStudentDetail(student);
+
+    const detail = await loadStudentDetail(student);
+
+    if (selectedStudent.value?.id === student.id) {
+        selectedStudent.value = detail;
+    }
 };
 
 const handleOpenEditModal = async (student: Student) => {
     selectedStudent.value = student;
-    selectedStudent.value = await loadStudentDetail(student);
-    isFormModalOpen.value = true;
+
+    const detail = await loadStudentDetail(student);
+
+    if (selectedStudent.value?.id === student.id) {
+        selectedStudent.value = detail;
+        isFormModalOpen.value = true;
+    }
 };
 
 const handleOpenDeleteModal = (student: Student) => {
@@ -552,8 +618,14 @@ const handleDelete = () => {
 };
 
 const refreshPageData = async () => {
-    if (selectedStudent.value?.id) {
-        selectedStudent.value = await loadStudentDetail(selectedStudent.value);
+    const student = selectedStudent.value;
+
+    if (student?.id) {
+        const detail = await loadStudentDetail(student);
+
+        if (selectedStudent.value?.id === student.id) {
+            selectedStudent.value = detail;
+        }
     }
 
     router.reload();
@@ -622,7 +694,10 @@ const handleForceDelete = (student: Student) => {
 };
 
 // Clipboard Helpers
-const copyToClipboard = (text: string | undefined | null, key?: string | number) => {
+const copyToClipboard = (
+    text: string | undefined | null,
+    key?: string | number,
+) => {
     if (!text) {
         return;
     }
@@ -708,17 +783,17 @@ const formatSocialUrl = (
 // Helper WhatsApp Link Formatter
 const formatWaLink = (phone: string | number | null | undefined): string => {
     if (!phone) {
-return '#'
-}
-
-    let cleaned = phone.toString().replace(/\D/g, '')
-
-    if (cleaned.startsWith('0')) {
-        cleaned = '62' + cleaned.slice(1)
+        return '#';
     }
 
-    return `https://wa.me/${cleaned}`
-}
+    let cleaned = phone.toString().replace(/\D/g, '');
+
+    if (cleaned.startsWith('0')) {
+        cleaned = '62' + cleaned.slice(1);
+    }
+
+    return `https://wa.me/${cleaned}`;
+};
 
 const getDocumentPreviewUrl = (doc: StudentDocument) => {
     if (!selectedStudent.value?.id || !doc.id) {
@@ -745,10 +820,16 @@ const getDocumentDownloadUrl = (doc: StudentDocument) => {
 const getEducationCertificatePreviewUrl = (history: StudentEducationHistory) =>
     history.id ? `/student-education-histories/${history.id}/certificate` : '#';
 
-const getEducationCertificateDownloadUrl = (history: StudentEducationHistory) =>
-    history.id ? `/student-education-histories/${history.id}/certificate/download` : '#';
+const getEducationCertificateDownloadUrl = (
+    history: StudentEducationHistory,
+) =>
+    history.id
+        ? `/student-education-histories/${history.id}/certificate/download`
+        : '#';
 
-const getFileDisplayName = (value: string | Blob | File | null | undefined): string => {
+const getFileDisplayName = (
+    value: string | Blob | File | null | undefined,
+): string => {
     if (!value) {
         return '-';
     }
@@ -768,7 +849,9 @@ const openFilePreview = (url: string, title: string, mimeType = '') => {
     previewItem.value = {
         url,
         title,
-        isPdf: mimeType.toLowerCase().includes('pdf') || /\.pdf(?:$|\?)/i.test(url),
+        isPdf:
+            mimeType.toLowerCase().includes('pdf') ||
+            /\.pdf(?:$|\?)/i.test(url),
     };
 };
 
@@ -1003,52 +1086,173 @@ const shareDocument = async (doc: StudentDocument) => {
                 </button>
             </div>
 
-            <div class="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+            <div class="space-y-3">
                 <div
-                    v-if="activeTab === 'active' && (permissions.manageStudents || permissions.verifyStudents) && (selectedCount || permissions.verifyStudents || paginationMeta.total)"
-                    class="flex flex-wrap items-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/80 p-2 dark:border-neutral-700 dark:bg-neutral-900/40 xl:flex-nowrap"
+                    v-if="
+                        activeTab === 'active' &&
+                        (permissions.manageStudents ||
+                            permissions.verifyStudents) &&
+                        (selectedCount ||
+                            permissions.verifyStudents ||
+                            paginationMeta.total)
+                    "
+                    class="flex flex-wrap items-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/80 p-2 dark:border-neutral-700 dark:bg-neutral-900/40"
                 >
-                    <span class="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">{{ selectedCount ? `${selectedCount} siswa dipilih` : 'Semua hasil filter' }}</span>
-                    <Button v-if="permissions.manageStudents || permissions.verifyStudents" variant="outline" size="sm" :disabled="bulkAction !== null || !paginationMeta.total" @click="toggleAllMatchingSelection" class="h-9 px-3 text-xs">
-                        <Check v-if="allMatchingSelected" class="mr-2 h-3.5 w-3.5" />
-                        <Users v-else class="mr-2 h-3.5 w-3.5" /> {{ allMatchingSelected ? 'Batalkan pilih semua' : `Pilih semua ${paginationMeta.total} hasil` }}
+                    <span
+                        class="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300"
+                        >{{
+                            selectedCount
+                                ? `${selectedCount} siswa dipilih`
+                                : 'Semua hasil filter'
+                        }}</span
+                    >
+                    <Button
+                        v-if="
+                            permissions.manageStudents ||
+                            permissions.verifyStudents
+                        "
+                        variant="outline"
+                        size="sm"
+                        :disabled="bulkAction !== null || !paginationMeta.total"
+                        @click="toggleAllMatchingSelection"
+                        class="h-9 px-3 text-xs"
+                    >
+                        <Check
+                            v-if="allMatchingSelected"
+                            class="mr-2 h-3.5 w-3.5"
+                        />
+                        <Users v-else class="mr-2 h-3.5 w-3.5" />
+                        {{
+                            allMatchingSelected
+                                ? 'Batalkan pilih semua'
+                                : `Pilih semua ${paginationMeta.total} hasil`
+                        }}
                     </Button>
-                    <Button v-if="permissions.manageStudents" variant="outline" size="sm" :disabled="bulkAction !== null" @click="handleBulkActivate" class="h-9 border-emerald-300 bg-white px-3 text-xs text-emerald-700 hover:bg-emerald-50 dark:bg-neutral-950">
-                        <Loader2 v-if="bulkAction === 'activate'" class="mr-2 h-3.5 w-3.5 animate-spin" />
-                        <Check v-else class="mr-2 h-3.5 w-3.5" /> Aktifkan massal
+                    <Button
+                        v-if="permissions.manageStudents"
+                        variant="outline"
+                        size="sm"
+                        :disabled="bulkAction !== null"
+                        @click="handleBulkActivate"
+                        class="h-9 border-emerald-300 bg-white px-3 text-xs text-emerald-700 hover:bg-emerald-50 dark:bg-neutral-950"
+                    >
+                        <Loader2
+                            v-if="bulkAction === 'activate'"
+                            class="mr-2 h-3.5 w-3.5 animate-spin"
+                        />
+                        <Check v-else class="mr-2 h-3.5 w-3.5" /> Aktifkan
+                        massal
                     </Button>
-                    <Button v-if="permissions.manageStudents" variant="destructive" size="sm" :disabled="bulkAction !== null" @click="handleBulkDelete" class="h-9 px-3 text-xs">
-                        <Loader2 v-if="bulkAction === 'delete'" class="mr-2 h-3.5 w-3.5 animate-spin" />
+                    <Button
+                        v-if="permissions.manageStudents"
+                        variant="destructive"
+                        size="sm"
+                        :disabled="bulkAction !== null"
+                        @click="handleBulkDelete"
+                        class="h-9 px-3 text-xs"
+                    >
+                        <Loader2
+                            v-if="bulkAction === 'delete'"
+                            class="mr-2 h-3.5 w-3.5 animate-spin"
+                        />
                         <Trash2 v-else class="mr-2 h-3.5 w-3.5" /> Hapus massal
                     </Button>
-                    <Button v-if="permissions.verifyStudents" variant="outline" size="sm" :disabled="bulkAction !== null" @click="handleBulkVerification('verify')" class="h-9 border-blue-300 bg-white px-3 text-xs text-blue-700 hover:bg-blue-50 dark:bg-neutral-950">
-                        <Loader2 v-if="bulkAction === 'verify'" class="mr-2 h-3.5 w-3.5 animate-spin" />
-                        <FileCheck v-else class="mr-2 h-3.5 w-3.5" /> Verifikasi massal
+                    <Button
+                        v-if="permissions.verifyStudents"
+                        variant="outline"
+                        size="sm"
+                        :disabled="bulkAction !== null"
+                        @click="handleBulkVerification('verify')"
+                        class="h-9 border-blue-300 bg-white px-3 text-xs text-blue-700 hover:bg-blue-50 dark:bg-neutral-950"
+                    >
+                        <Loader2
+                            v-if="bulkAction === 'verify'"
+                            class="mr-2 h-3.5 w-3.5 animate-spin"
+                        />
+                        <FileCheck v-else class="mr-2 h-3.5 w-3.5" /> Verifikasi
+                        massal
                     </Button>
-                    <Button v-if="permissions.verifyStudents" variant="outline" size="sm" :disabled="bulkAction !== null" @click="handleBulkVerification('unverify')" class="h-9 border-amber-300 bg-white px-3 text-xs text-amber-700 hover:bg-amber-50 dark:bg-neutral-950">
-                        <Loader2 v-if="bulkAction === 'unverify'" class="mr-2 h-3.5 w-3.5 animate-spin" />
-                        <Unlock v-else class="mr-2 h-3.5 w-3.5" /> Batalkan verifikasi
+                    <Button
+                        v-if="permissions.verifyStudents"
+                        variant="outline"
+                        size="sm"
+                        :disabled="bulkAction !== null"
+                        @click="handleBulkVerification('unverify')"
+                        class="h-9 border-amber-300 bg-white px-3 text-xs text-amber-700 hover:bg-amber-50 dark:bg-neutral-950"
+                    >
+                        <Loader2
+                            v-if="bulkAction === 'unverify'"
+                            class="mr-2 h-3.5 w-3.5 animate-spin"
+                        />
+                        <Unlock v-else class="mr-2 h-3.5 w-3.5" /> Batalkan
+                        verifikasi
                     </Button>
                 </div>
                 <div
-                    v-if="activeTab === 'trashed' && permissions.manageStudents && (selectedCount || paginationMeta.total)"
-                    class="flex flex-wrap items-center gap-2.5 rounded-xl border border-red-200 bg-red-50/70 p-2 dark:border-red-900 dark:bg-red-950/20 xl:flex-nowrap"
+                    v-if="
+                        activeTab === 'trashed' &&
+                        permissions.manageStudents &&
+                        (selectedCount || paginationMeta.total)
+                    "
+                    class="flex flex-wrap items-center gap-2.5 rounded-xl border border-red-200 bg-red-50/70 p-2 dark:border-red-900 dark:bg-red-950/20"
                 >
-                    <span class="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300">{{ selectedCount ? `${selectedCount} siswa dipilih` : 'Pilih siswa untuk aksi massal' }}</span>
-                    <Button variant="outline" size="sm" :disabled="bulkAction !== null || !paginationMeta.total" @click="toggleAllMatchingSelection" class="h-9 px-3 text-xs">
-                        <Check v-if="allMatchingSelected" class="mr-2 h-3.5 w-3.5" />
-                        <Users v-else class="mr-2 h-3.5 w-3.5" /> {{ allMatchingSelected ? 'Batalkan pilih semua' : `Pilih semua ${paginationMeta.total} hasil` }}
+                    <span
+                        class="px-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300"
+                        >{{
+                            selectedCount
+                                ? `${selectedCount} siswa dipilih`
+                                : 'Pilih siswa untuk aksi massal'
+                        }}</span
+                    >
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        :disabled="bulkAction !== null || !paginationMeta.total"
+                        @click="toggleAllMatchingSelection"
+                        class="h-9 px-3 text-xs"
+                    >
+                        <Check
+                            v-if="allMatchingSelected"
+                            class="mr-2 h-3.5 w-3.5"
+                        />
+                        <Users v-else class="mr-2 h-3.5 w-3.5" />
+                        {{
+                            allMatchingSelected
+                                ? 'Batalkan pilih semua'
+                                : `Pilih semua ${paginationMeta.total} hasil`
+                        }}
                     </Button>
-                    <Button variant="outline" size="sm" :disabled="bulkAction !== null" @click="handleBulkRestore" class="h-9 border-emerald-300 bg-white px-3 text-xs text-emerald-700 hover:bg-emerald-50 dark:bg-neutral-950">
-                        <Loader2 v-if="bulkAction === 'restore'" class="mr-2 h-3.5 w-3.5 animate-spin" />
-                        <RefreshCw v-else class="mr-2 h-3.5 w-3.5" /> Pulihkan massal
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        :disabled="bulkAction !== null"
+                        @click="handleBulkRestore"
+                        class="h-9 border-emerald-300 bg-white px-3 text-xs text-emerald-700 hover:bg-emerald-50 dark:bg-neutral-950"
+                    >
+                        <Loader2
+                            v-if="bulkAction === 'restore'"
+                            class="mr-2 h-3.5 w-3.5 animate-spin"
+                        />
+                        <RefreshCw v-else class="mr-2 h-3.5 w-3.5" /> Pulihkan
+                        massal
                     </Button>
-                    <Button v-if="permissions.forceDelete" variant="destructive" size="sm" :disabled="bulkAction !== null" @click="handleBulkForceDelete" class="h-9 px-3 text-xs">
-                        <Loader2 v-if="bulkAction === 'force-delete'" class="mr-2 h-3.5 w-3.5 animate-spin" />
-                        <Trash2 v-else class="mr-2 h-3.5 w-3.5" /> Hapus permanen massal
+                    <Button
+                        v-if="permissions.forceDelete"
+                        variant="destructive"
+                        size="sm"
+                        :disabled="bulkAction !== null"
+                        @click="handleBulkForceDelete"
+                        class="h-9 px-3 text-xs"
+                    >
+                        <Loader2
+                            v-if="bulkAction === 'force-delete'"
+                            class="mr-2 h-3.5 w-3.5 animate-spin"
+                        />
+                        <Trash2 v-else class="mr-2 h-3.5 w-3.5" /> Hapus
+                        permanen massal
                     </Button>
                 </div>
-                <div class="flex flex-wrap items-center justify-end gap-3 lg:justify-self-end">
+                <div class="flex flex-wrap items-center justify-end gap-3">
                     <div class="relative w-full md:w-72">
                         <Search
                             class="absolute top-2.5 left-3 h-4 w-4 text-neutral-400"
@@ -1096,7 +1300,13 @@ const shareDocument = async (doc: StudentDocument) => {
                     >
                         <tr>
                             <th class="w-10 p-3 pl-4">
-                                <input type="checkbox" aria-label="Pilih semua siswa di halaman ini" :checked="allVisibleSelected" @change="togglePageSelection" class="h-4 w-4 rounded border-neutral-300 text-blue-600 focus:ring-blue-500" />
+                                <input
+                                    type="checkbox"
+                                    aria-label="Pilih semua siswa di halaman ini"
+                                    :checked="allVisibleSelected"
+                                    @change="togglePageSelection"
+                                    class="h-4 w-4 rounded border-neutral-300 text-blue-600 focus:ring-blue-500"
+                                />
                             </th>
                             <th
                                 class="p-3 pl-4 text-xs tracking-wide uppercase"
@@ -1149,7 +1359,21 @@ const shareDocument = async (doc: StudentDocument) => {
                             class="transition-colors hover:bg-blue-50/40 dark:hover:bg-neutral-800/40"
                         >
                             <td class="p-3 pl-4">
-                                <input type="checkbox" :aria-label="`Pilih ${student.full_name}`" :checked="allMatchingSelected || selectedStudentIds.includes(student.id)" @change="toggleStudentSelection(student.id, $event)" class="h-4 w-4 rounded border-neutral-300 text-blue-600 focus:ring-blue-500" />
+                                <input
+                                    type="checkbox"
+                                    :aria-label="`Pilih ${student.full_name}`"
+                                    :checked="
+                                        allMatchingSelected ||
+                                        selectedStudentIds.includes(student.id)
+                                    "
+                                    @change="
+                                        toggleStudentSelection(
+                                            student.id,
+                                            $event,
+                                        )
+                                    "
+                                    class="h-4 w-4 rounded border-neutral-300 text-blue-600 focus:ring-blue-500"
+                                />
                             </td>
                             <td class="p-3 pl-4">
                                 <div class="flex items-center gap-3">
@@ -1637,20 +1861,22 @@ const shareDocument = async (doc: StudentDocument) => {
                 <div
                     class="flex flex-col justify-between gap-4 rounded-xl border border-blue-100 bg-gradient-to-r from-blue-50 to-indigo-50 p-4 md:flex-row md:items-center dark:border-neutral-700 dark:from-neutral-800 dark:to-neutral-900"
                 >
-                     <div class="h-24 w-24 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100 dark:border-neutral-700">
-                                <img
-                                    v-if="selectedStudent.photo_url"
-                                    :src="selectedStudent.photo_url"
-                                    alt="Foto Siswa"
-                                    class="h-full w-full object-cover"
-                                />
-                                <div
-                                    v-else
-                                    class="flex h-full items-center justify-center bg-neutral-50 text-xs text-neutral-500 dark:bg-neutral-900"
-                                >
-                                    No Photo
-                                </div>
-                            </div>
+                    <div
+                        class="h-24 w-24 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100 dark:border-neutral-700"
+                    >
+                        <img
+                            v-if="selectedStudent.photo_url"
+                            :src="selectedStudent.photo_url"
+                            alt="Foto Siswa"
+                            class="h-full w-full object-cover"
+                        />
+                        <div
+                            v-else
+                            class="flex h-full items-center justify-center bg-neutral-50 text-xs text-neutral-500 dark:bg-neutral-900"
+                        >
+                            No Photo
+                        </div>
+                    </div>
                     <div>
                         <h3
                             class="flex items-center gap-2 text-xl font-bold text-neutral-900 dark:text-neutral-100"
@@ -1681,7 +1907,7 @@ const shareDocument = async (doc: StudentDocument) => {
                             }}</Badge>
                         </div>
                     </div>
-                    
+
                     <Button
                         variant="outline"
                         size="sm"
@@ -1870,29 +2096,47 @@ const shareDocument = async (doc: StudentDocument) => {
                                     ><Phone class="h-3 w-3" /> No. Telepon /
                                     WhatsApp</span
                                 >
-                            <a
-                                v-if="selectedStudent.phone"
-                                :href="formatWaLink(selectedStudent.phone)"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="font-semibold text-neutral-800 hover:text-emerald-600 hover:underline dark:text-neutral-200 dark:hover:text-emerald-400"
-                            >
-                            {{ selectedStudent.phone }}
-                            <span class="text-xs text-emerald-600 dark:text-emerald-400 font-bold">(Buka Di WA)</span>
-                            </a>
-                            <span v-else class="font-semibold text-neutral-800 dark:text-neutral-200">-</span>
+                                <a
+                                    v-if="selectedStudent.phone"
+                                    :href="formatWaLink(selectedStudent.phone)"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="font-semibold text-neutral-800 hover:text-emerald-600 hover:underline dark:text-neutral-200 dark:hover:text-emerald-400"
+                                >
+                                    {{ selectedStudent.phone }}
+                                    <span
+                                        class="text-xs font-bold text-emerald-600 dark:text-emerald-400"
+                                        >(Buka Di WA)</span
+                                    >
+                                </a>
+                                <span
+                                    v-else
+                                    class="font-semibold text-neutral-800 dark:text-neutral-200"
+                                    >-</span
+                                >
                             </div>
                             <Button
                                 v-if="selectedStudent.phone"
                                 variant="ghost"
                                 size="icon"
                                 class="h-6 w-6"
-                                @click="copyToClipboard(selectedStudent.phone, 'phone')"
+                                @click="
+                                    copyToClipboard(
+                                        selectedStudent.phone,
+                                        'phone',
+                                    )
+                                "
                             >
-                                <Check v-if="copiedKey === 'phone'" class="h-3.5 w-3.5 text-emerald-600" />
-                                <Copy v-else class="h-3.5 w-3.5 text-neutral-400" />
+                                <Check
+                                    v-if="copiedKey === 'phone'"
+                                    class="h-3.5 w-3.5 text-emerald-600"
+                                />
+                                <Copy
+                                    v-else
+                                    class="h-3.5 w-3.5 text-neutral-400"
+                                />
                             </Button>
-                            </div>
+                        </div>
                         <div
                             class="flex items-center justify-between rounded-lg border p-3 dark:border-neutral-800"
                         >
@@ -2315,20 +2559,44 @@ const shareDocument = async (doc: StudentDocument) => {
                                     }}</strong></span
                                 >
                             </div>
-                            <div v-if="edu.certificate" class="mt-3 flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
-                                <span class="mr-auto text-[11px] text-neutral-500">Ijazah / dokumen kelulusan: {{ edu.certificate.split(/[\\/]/).pop() }}</span>
+                            <div
+                                v-if="edu.certificate"
+                                class="mt-3 flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800"
+                            >
+                                <span
+                                    class="mr-auto text-[11px] text-neutral-500"
+                                    >Ijazah / dokumen kelulusan:
+                                    {{
+                                        edu.certificate.split(/[\\/]/).pop()
+                                    }}</span
+                                >
                                 <button
                                     type="button"
                                     class="inline-flex items-center rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                                    @click="openFilePreview(getEducationCertificatePreviewUrl(edu), 'Ijazah / dokumen kelulusan', edu.certificate?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/*')"
+                                    @click="
+                                        openFilePreview(
+                                            getEducationCertificatePreviewUrl(
+                                                edu,
+                                            ),
+                                            'Ijazah / dokumen kelulusan',
+                                            edu.certificate
+                                                ?.toLowerCase()
+                                                .endsWith('.pdf')
+                                                ? 'application/pdf'
+                                                : 'image/*',
+                                        )
+                                    "
                                 >
                                     <Eye class="mr-1.5 h-3.5 w-3.5" /> Preview
                                 </button>
                                 <a
-                                    :href="getEducationCertificateDownloadUrl(edu)"
+                                    :href="
+                                        getEducationCertificateDownloadUrl(edu)
+                                    "
                                     class="inline-flex items-center rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
                                 >
-                                    <Download class="mr-1.5 h-3.5 w-3.5" /> Unduh
+                                    <Download class="mr-1.5 h-3.5 w-3.5" />
+                                    Unduh
                                 </a>
                             </div>
                         </div>
@@ -2437,14 +2705,27 @@ const shareDocument = async (doc: StudentDocument) => {
                             </p>
 
                             <!-- Tambahan: Tautan Lihat/Unduh Sertifikat -->
-                            <div v-if="ach.certificate" class="mt-2 border-t pt-2 dark:border-neutral-800">
+                            <div
+                                v-if="ach.certificate"
+                                class="mt-2 border-t pt-2 dark:border-neutral-800"
+                            >
                                 <button
                                     type="button"
-                                    class="inline-flex items-center gap-1.5 font-medium text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 hover:underline text-[11px]"
-                                    @click="openFilePreview(`/storage/${ach.certificate}`, 'Sertifikat / Piagam')"
+                                    class="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-700 hover:text-amber-800 hover:underline dark:text-amber-400 dark:hover:text-amber-300"
+                                    @click="
+                                        openFilePreview(
+                                            `/storage/${ach.certificate}`,
+                                            'Sertifikat / Piagam',
+                                        )
+                                    "
                                 >
                                     <FileText class="h-3.5 w-3.5" />
-                                    <span>Sertifikat / Piagam: {{ getFileDisplayName(ach.certificate) }}</span>
+                                    <span
+                                        >Sertifikat / Piagam:
+                                        {{
+                                            getFileDisplayName(ach.certificate)
+                                        }}</span
+                                    >
                                 </button>
                             </div>
                         </div>
@@ -2504,34 +2785,57 @@ const shareDocument = async (doc: StudentDocument) => {
                             class="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between dark:border-neutral-800"
                         >
                             <div>
-                                <p class="font-bold text-neutral-900 dark:text-neutral-100">
-                                    {{ doc.original_name || doc.stored_name || 'Dokumen' }}
+                                <p
+                                    class="font-bold text-neutral-900 dark:text-neutral-100"
+                                >
+                                    {{
+                                        doc.original_name ||
+                                        doc.stored_name ||
+                                        'Dokumen'
+                                    }}
                                 </p>
                                 <p class="text-[11px] text-neutral-500">
-                                    {{ doc.document_type?.name || 'Tipe Berkas' }}
+                                    {{
+                                        doc.document_type?.name || 'Tipe Berkas'
+                                    }}
                                     • {{ doc.mime_type || '-' }}
                                 </p>
                                 <div
                                     v-if="doc.notes"
                                     class="mt-1 flex items-center gap-1.5 text-xs text-neutral-700 dark:text-neutral-300"
                                 >
-                                    <span class="text-[11px] font-medium text-neutral-500">Ket:</span>
-                                    <span class="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] dark:bg-neutral-800">{{ doc.notes }}</span>
+                                    <span
+                                        class="text-[11px] font-medium text-neutral-500"
+                                        >Ket:</span
+                                    >
+                                    <span
+                                        class="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] dark:bg-neutral-800"
+                                        >{{ doc.notes }}</span
+                                    >
                                     <button
                                         type="button"
-                                        @click="copyToClipboard(doc.notes, 'doc_notes_' + doc.id)"
+                                        @click="
+                                            copyToClipboard(
+                                                doc.notes,
+                                                'doc_notes_' + doc.id,
+                                            )
+                                        "
                                         class="inline-flex items-center gap-0.5 text-[11px] text-blue-600 hover:underline"
                                         title="Salin keterangan"
                                     >
                                         <Check
-                                            v-if="copiedKey === 'doc_notes_' + doc.id"
+                                            v-if="
+                                                copiedKey ===
+                                                'doc_notes_' + doc.id
+                                            "
                                             class="h-3 w-3 text-emerald-600"
                                         />
-                                        <Copy
-                                            v-else
-                                            class="h-3 w-3"
-                                        />
-                                        <span>{{ copiedKey === 'doc_notes_' + doc.id ? 'Tersalin' : 'Salin' }}</span>
+                                        <Copy v-else class="h-3 w-3" />
+                                        <span>{{
+                                            copiedKey === 'doc_notes_' + doc.id
+                                                ? 'Tersalin'
+                                                : 'Salin'
+                                        }}</span>
                                     </button>
                                 </div>
                             </div>
@@ -2539,9 +2843,18 @@ const shareDocument = async (doc: StudentDocument) => {
                                 <button
                                     type="button"
                                     class="rounded-md border px-3 py-1 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                                    @click="openFilePreview(getDocumentPreviewUrl(doc), doc.original_name || doc.stored_name || 'Dokumen siswa', doc.mime_type || '')"
-                                    >Pratinjau</button
+                                    @click="
+                                        openFilePreview(
+                                            getDocumentPreviewUrl(doc),
+                                            doc.original_name ||
+                                                doc.stored_name ||
+                                                'Dokumen siswa',
+                                            doc.mime_type || '',
+                                        )
+                                    "
                                 >
+                                    Pratinjau
+                                </button>
                                 <a
                                     :href="getDocumentDownloadUrl(doc)"
                                     target="_blank"
@@ -2620,15 +2933,46 @@ const shareDocument = async (doc: StudentDocument) => {
         </DialogContent>
     </Dialog>
 
-    <Dialog :open="Boolean(previewItem)" @update:open="(open) => !open && (previewItem = null)">
-        <DialogContent :show-close-button="false" class="flex h-[70vh] max-h-[70vh] w-[80vw] max-w-5xl flex-col overflow-hidden p-0 sm:max-w-5xl" @keydown.esc.stop.prevent="previewItem = null">
-            <DialogHeader class="flex-row items-center justify-between border-b px-4 py-3">
-                <DialogTitle class="truncate text-sm">{{ previewItem?.title || 'Pratinjau berkas' }}</DialogTitle>
-                <Button type="button" variant="ghost" size="sm" class="px-3 text-xs font-semibold" aria-label="Tutup pratinjau (Esc)" @click="previewItem = null">Esc</Button>
+    <Dialog
+        :open="Boolean(previewItem)"
+        @update:open="(open) => !open && (previewItem = null)"
+    >
+        <DialogContent
+            :show-close-button="false"
+            class="flex h-[70vh] max-h-[70vh] w-[80vw] max-w-5xl flex-col overflow-hidden p-0 sm:max-w-5xl"
+            @keydown.esc.stop.prevent="previewItem = null"
+        >
+            <DialogHeader
+                class="flex-row items-center justify-between border-b px-4 py-3"
+            >
+                <DialogTitle class="truncate text-sm">{{
+                    previewItem?.title || 'Pratinjau berkas'
+                }}</DialogTitle>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="px-3 text-xs font-semibold"
+                    aria-label="Tutup pratinjau (Esc)"
+                    @click="previewItem = null"
+                    >Esc</Button
+                >
             </DialogHeader>
-            <div class="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-neutral-100 p-2 dark:bg-neutral-950">
-                <iframe v-if="previewItem?.isPdf" :src="previewItem.url" class="h-full w-full rounded-lg bg-white" :title="previewItem.title" />
-                <img v-else-if="previewItem" :src="previewItem.url" :alt="previewItem.title" class="h-full w-full rounded-lg object-contain" />
+            <div
+                class="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-neutral-100 p-2 dark:bg-neutral-950"
+            >
+                <iframe
+                    v-if="previewItem?.isPdf"
+                    :src="previewItem.url"
+                    class="h-full w-full rounded-lg bg-white"
+                    :title="previewItem.title"
+                />
+                <img
+                    v-else-if="previewItem"
+                    :src="previewItem.url"
+                    :alt="previewItem.title"
+                    class="h-full w-full rounded-lg object-contain"
+                />
             </div>
         </DialogContent>
     </Dialog>

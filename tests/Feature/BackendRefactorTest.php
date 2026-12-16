@@ -4,20 +4,31 @@ namespace Tests\Feature;
 
 use App\Enums\UserRole;
 use App\Models\AcademicYear;
+use App\Models\BloodType;
 use App\Models\Classroom;
+use App\Models\Citizenship;
 use App\Models\Gender;
+use App\Models\IncomeCategory;
+use App\Models\Occupation;
+use App\Models\RelationshipType;
 use App\Models\Religion;
 use App\Models\Student;
 use App\Models\StudentAchievement;
 use App\Models\StudentDocument;
+use App\Models\StudentFamily;
+use App\Models\StudentHealth;
 use App\Models\StudentStatus;
 use App\Models\User;
+use App\Services\CompressedUploadStorage;
+use App\Services\StudentService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -29,6 +40,232 @@ class BackendRefactorTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_student_can_create_only_one_profile_using_their_account_email(): void
+    {
+        $studentUser = User::factory()->create([
+            'role' => UserRole::Student,
+            'email' => 'student.profile@example.test',
+        ]);
+        $classroom = Classroom::with('major')->firstOrFail();
+        $payload = [
+            'school_id' => $classroom->major->school_id,
+            'major_id' => $classroom->major_id,
+            'classroom_id' => $classroom->id,
+            'academic_year_id' => AcademicYear::firstOrFail()->id,
+            'student_status_id' => StudentStatus::firstOrFail()->id,
+            'gender_id' => Gender::firstOrFail()->id,
+            'religion_id' => Religion::firstOrFail()->id,
+            'nis' => '2026000091',
+            'nisn' => '2000000091',
+            'full_name' => 'Profil Siswa Baru',
+            'birth_place' => 'Denpasar',
+            'birth_date' => '2010-01-01',
+            'email' => 'another.email@example.test',
+        ];
+
+        $this->actingAs($studentUser)
+            ->post(route('students.store'), $payload)
+            ->assertSessionHasErrors('email');
+        $this->assertDatabaseMissing('students', ['nisn' => '2000000091']);
+
+        $payload['email'] = $studentUser->email;
+        $this->post(route('students.store'), $payload)->assertRedirect(route('home'));
+        $profile = Student::where('nisn', '2000000091')->firstOrFail();
+        $this->assertSame($studentUser->id, $profile->user_id);
+
+        $profile->update([
+            'user_id' => null,
+            'email' => 'legacy.profile@example.test',
+        ]);
+        $profile->delete();
+        $payload['nis'] = '2026000092';
+        $payload['nisn'] = '2000000092';
+        $this->post(route('students.store'), $payload)->assertForbidden();
+        $this->assertDatabaseMissing('students', ['nisn' => '2000000092']);
+    }
+
+    public function test_student_account_is_disabled_in_trash_and_reenabled_when_restored(): void
+    {
+        $studentUser = User::factory()->create(['role' => UserRole::Student]);
+        $student = Student::firstOrFail();
+        $student->update([
+            'user_id' => $studentUser->id,
+            'email' => $studentUser->email,
+        ]);
+
+        $student->delete();
+        $this->assertFalse($studentUser->fresh()->is_active);
+
+        $this->actingAs($studentUser->fresh())
+            ->get(route('home'))
+            ->assertRedirect(route('login'));
+        $this->assertGuest();
+
+        $student->restore();
+        $this->assertTrue($studentUser->fresh()->is_active);
+        $this->actingAs($studentUser->fresh())->get(route('home'))->assertOk();
+    }
+
+    public function test_student_profile_email_updates_linked_student_and_cannot_claim_another_profile(): void
+    {
+        $studentUser = User::factory()->create(['role' => UserRole::Student]);
+        $linked = Student::firstOrFail();
+        $linked->update(['user_id' => $studentUser->id, 'email' => $studentUser->email]);
+        $unlinked = Student::whereKeyNot($linked->id)->firstOrFail();
+        $unlinked->update(['user_id' => null, 'email' => 'claimed.profile@example.test']);
+
+        $this->actingAs($studentUser)
+            ->patch(route('profile.update'), ['name' => $studentUser->name, 'email' => $unlinked->email])
+            ->assertSessionHasErrors('email');
+        $this->assertNull($unlinked->fresh()->user_id);
+
+        $this->patch(route('profile.update'), ['name' => $studentUser->name, 'email' => 'new.profile@example.test'])
+            ->assertRedirect(route('profile.edit'));
+        $this->assertSame('new.profile@example.test', $studentUser->fresh()->email);
+        $this->assertSame('new.profile@example.test', $linked->fresh()->email);
+    }
+
+    public function test_student_account_bulk_alias_skips_email_used_by_another_student(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $students = Student::orderBy('id')->take(2)->get();
+        $target = $students[0];
+        $other = $students[1];
+        $base = 'bulk-conflict@example.test';
+        $alias = 'bulk-conflict+'. $target->id .'@example.test';
+        $target->update(['user_id' => null, 'email' => $base]);
+        $other->update(['user_id' => null, 'email' => $alias]);
+        User::factory()->create(['email' => $base]);
+        Student::whereNotIn('id', [$target->id, $other->id])->update(['user_id' => $admin->id]);
+
+        $this->actingAs($admin)->post(route('student-accounts.bulk-create'), [
+            'password' => 'password123',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('users', ['email' => 'bulk-conflict+'. $target->id .'-1@example.test']);
+        $this->assertNotNull($target->fresh()->user_id);
+    }
+
+    public function test_gender_and_religion_in_use_by_trashed_students_cannot_be_deleted(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $student = Student::firstOrFail();
+        $gender = Gender::findOrFail($student->gender_id);
+        $religion = Religion::findOrFail($student->religion_id);
+        $replacementGender = Gender::whereKeyNot($gender->id)->firstOrFail();
+        $replacementReligion = Religion::whereKeyNot($religion->id)->firstOrFail();
+        DB::table('students')->where('id', $student->id)->update(['gender_id' => $gender->id, 'deleted_at' => now()]);
+        DB::table('students')->where('id', $student->id)->update(['religion_id' => $religion->id]);
+
+        $this->actingAs($admin)->delete(route('master.genders.destroy', $gender))->assertRedirect();
+        $this->delete(route('master.religions.destroy', $religion))->assertRedirect();
+        $this->assertDatabaseHas('genders', ['id' => $gender->id]);
+        $this->assertDatabaseHas('religions', ['id' => $religion->id]);
+    }
+
+    public function test_master_data_used_by_trashed_students_cannot_be_deleted(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $student = Student::firstOrFail();
+        $citizenship = Citizenship::firstOrFail();
+        $bloodType = BloodType::firstOrFail();
+        $occupation = Occupation::firstOrFail();
+        $incomeCategory = IncomeCategory::firstOrFail();
+        $relationshipType = RelationshipType::firstOrFail();
+
+        $student->forceFill(['citizenship_id' => $citizenship->id, 'deleted_at' => now()])->save();
+        $health = StudentHealth::withTrashed()->firstOrNew(['student_id' => $student->id]);
+        $health->fill(['blood_type_id' => $bloodType->id]);
+        $health->save();
+        $health->delete();
+        $family = StudentFamily::withTrashed()->firstOrNew(['student_id' => $student->id]);
+        $family->fill([
+            'father_occupation_id' => $occupation->id,
+            'father_income_category_id' => $incomeCategory->id,
+            'relationship_type_id' => $relationshipType->id,
+        ]);
+        $family->save();
+        $family->delete();
+
+        $this->actingAs($admin)->deleteJson(route('blood-types.destroy', $bloodType))->assertUnprocessable();
+        $this->deleteJson(route('citizenships.destroy', $citizenship))->assertUnprocessable();
+        $this->delete(route('master.occupations.destroy', $occupation))->assertRedirect();
+        $this->delete(route('master.income-categories.destroy', $incomeCategory))->assertRedirect();
+        $this->delete(route('master.relationship-types.destroy', $relationshipType))->assertRedirect();
+
+        $this->assertDatabaseHas('blood_types', ['id' => $bloodType->id]);
+        $this->assertDatabaseHas('citizenships', ['id' => $citizenship->id]);
+        $this->assertDatabaseHas('occupations', ['id' => $occupation->id]);
+        $this->assertDatabaseHas('income_categories', ['id' => $incomeCategory->id]);
+        $this->assertDatabaseHas('relationship_types', ['id' => $relationshipType->id]);
+    }
+
+    public function test_dashboard_reports_age_as_an_integer(): void
+    {
+        Carbon::setTestNow('2026-12-10');
+        $operator = User::factory()->create(['role' => UserRole::Operator]);
+        $student = Student::firstOrFail();
+        $student->update(['birth_date' => '2010-12-11']);
+
+        try {
+            $response = $this->actingAs($operator)->getJson(route('dashboard.statistics-details', [
+                'type' => 'age',
+                'age_group' => 0,
+                'search' => $student->full_name,
+            ]));
+            $response->assertOk();
+            $this->assertSame(15, $response->json('data.0.age'));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_failed_certificate_replacement_keeps_the_previous_file(): void
+    {
+        $storage = Storage::fake('public');
+        $student = Student::firstOrFail();
+        $oldPath = "certificates/{$student->id}/old.pdf";
+        $storage->put($oldPath, 'previous certificate');
+        $achievement = StudentAchievement::create([
+            'student_id' => $student->id,
+            'title' => 'Existing award',
+            'certificate' => $oldPath,
+        ]);
+        $enrollment = $student->currentEnrollment;
+        $classroom = $enrollment->classroom;
+
+        $uploads = \Mockery::mock(CompressedUploadStorage::class);
+        $uploads->shouldReceive('store')->once()->andThrow(new RuntimeException('Storage unavailable'));
+
+        try {
+            (new StudentService($uploads))->update($student, [
+                'school_id' => $classroom->major->school_id,
+                'major_id' => $classroom->major_id,
+                'classroom_id' => $classroom->id,
+                'academic_year_id' => $enrollment->academic_year_id,
+                'student_status_id' => $enrollment->student_status_id,
+                'gender_id' => $student->getRawOriginal('gender_id'),
+                'religion_id' => $student->getRawOriginal('religion_id'),
+                'nis' => $student->nis,
+                'nisn' => $student->nisn,
+                'full_name' => $student->full_name,
+                'birth_place' => $student->birth_place,
+                'birth_date' => $student->birth_date,
+                'achievements' => [[
+                    'id' => $achievement->id,
+                    'title' => $achievement->title,
+                    'certificate' => UploadedFile::fake()->image('replacement.jpg'),
+                ]],
+            ], null);
+            $this->fail('Expected certificate storage to fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Storage unavailable', $exception->getMessage());
+        }
+
+        $storage->assertExists($oldPath);
+        $this->assertSame($oldPath, $achievement->fresh()->certificate);
     }
 
     public function test_student_creation_uses_enrollment_as_the_only_academic_source(): void

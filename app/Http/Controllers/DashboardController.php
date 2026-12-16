@@ -8,6 +8,7 @@ use App\Models\Religion;
 use App\Models\Student;
 use App\Models\StudentLog;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -36,7 +37,7 @@ class DashboardController extends Controller
             ->get(['id', 'full_name', 'birth_date', 'gender_id', 'religion_id'])
             ->map(function (Student $student) use ($today): array {
                 $birthDate = $student->birth_date;
-                $age = $birthDate->diffInYears($today);
+                $age = $this->ageOn($birthDate, $today);
                 $birthdayThisYear = Carbon::create($today->year, $birthDate->month, 1)
                     ->day(min($birthDate->day, Carbon::create($today->year, $birthDate->month, 1)->daysInMonth));
                 $nextBirthday = $birthdayThisYear->lt($today) ? $birthdayThisYear->copy()->addYear() : $birthdayThisYear;
@@ -45,7 +46,7 @@ class DashboardController extends Controller
                     'id' => $student->id,
                     'name' => $student->full_name,
                     'age' => $age,
-                    'birthdayAge' => $birthDate->diffInYears($nextBirthday),
+                    'birthdayAge' => $this->ageOn($birthDate, $nextBirthday),
                     'birthDate' => $birthDate->toDateString(),
                     'nextBirthday' => $nextBirthday->toDateString(),
                     'daysUntil' => (int) $today->diffInDays($nextBirthday),
@@ -202,7 +203,7 @@ class DashboardController extends Controller
 
         foreach ($studentDates as $student) {
             $birthDate = $student->birth_date;
-            $age = $birthDate->diffInYears($today);
+            $age = $this->ageOn($birthDate, $today);
             $ageGroupIndex = match (true) {
                 $age <= 15 => 0,
                 $age <= 17 => 1,
@@ -222,7 +223,7 @@ class DashboardController extends Controller
                     'id' => $student->id,
                     'name' => $student->full_name,
                     'date' => $nextBirthday->toDateString(),
-                    'age' => $birthDate->diffInYears($nextBirthday),
+                    'age' => $this->ageOn($birthDate, $nextBirthday),
                     'daysUntil' => $daysUntilBirthday,
                 ];
             }
@@ -415,6 +416,15 @@ class DashboardController extends Controller
         return DB::query()->fromSub($records, 'password_history')
             ->orderByDesc('sort_at')
             ->orderByDesc('id');
+    }
+
+    private function ageOn(CarbonInterface $birthDate, CarbonInterface $date): int
+    {
+        $years = $date->year - $birthDate->year;
+        $birthdayMonth = Carbon::create($date->year, $birthDate->month, 1);
+        $birthday = $birthdayMonth->copy()->day(min($birthDate->day, $birthdayMonth->daysInMonth));
+
+        return $birthday->gt($date) ? $years - 1 : $years;
     }
 
     /**

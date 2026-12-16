@@ -140,6 +140,12 @@ class ClassroomController extends Controller
 
         $nextRombel = $lastRombel ? $lastRombel + 1 : 1;
 
+        if ($nextRombel > 20) {
+            throw ValidationException::withMessages([
+                'level' => 'Maksimal 20 rombel untuk setiap tingkat dan jurusan.',
+            ]);
+        }
+
         Classroom::create([
             'major_id' => $validated['major_id'],
             'level' => $validated['level'],

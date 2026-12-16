@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\BloodType;
+use App\Models\StudentHealth;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -49,6 +50,10 @@ class BloodTypeController extends Controller
 
     public function destroy(BloodType $bloodType): JsonResponse
     {
+        if (StudentHealth::withTrashed()->where('blood_type_id', $bloodType->id)->exists()) {
+            return response()->json(['message' => 'Golongan darah tidak dapat dihapus karena masih digunakan oleh data siswa.'], 422);
+        }
+
         $bloodType->delete();
 
         return response()->json([

@@ -32,7 +32,10 @@ import {
     store as storeStudent,
     update as updateStudent,
 } from '@/routes/students';
-import { destroy as destroyDocument, download as downloadDocument } from '@/routes/students/documents';
+import {
+    destroy as destroyDocument,
+    download as downloadDocument,
+} from '@/routes/students/documents';
 import { preview as previewDocument } from '@/routes/students/documents';
 
 // Import Types
@@ -83,7 +86,9 @@ const isStudentUser = computed(() => {
     return role === 'student' || role === 'siswa';
 });
 const isStudentVerified = computed(() => Boolean(props.student?.verified_at));
-const isReadOnlyForStudent = computed(() => isStudentUser.value && isStudentVerified.value);
+const isReadOnlyForStudent = computed(
+    () => isStudentUser.value && isStudentVerified.value,
+);
 
 const activeTab = ref('biodata');
 const deletedDocumentIds = ref(new Set<number>());
@@ -207,7 +212,11 @@ const photoPosition = ref({ x: 50, y: 50 });
 const photoZoom = ref(100);
 const photoCacheBuster = ref(Date.now());
 const isPhotoCropOpen = ref(false);
-const educationFilePreview = ref<{ url: string; title: string; isPdf: boolean } | null>(null);
+const educationFilePreview = ref<{
+    url: string;
+    title: string;
+    isPdf: boolean;
+} | null>(null);
 const cropDrag = ref<{
     startX: number;
     startY: number;
@@ -248,20 +257,26 @@ const handleEducationCertificateChange = (event: Event, index: number) => {
     const file = (event.target as HTMLInputElement).files?.[0] ?? null;
 
     if (form.education_histories[index]) {
-form.education_histories[index].certificate = file;
-}
+        form.education_histories[index].certificate = file;
+    }
 };
 
-const isEducationCertificateFile = (file: unknown): file is File => file instanceof File;
+const isEducationCertificateFile = (file: unknown): file is File =>
+    file instanceof File;
 const openStudentFilePreview = (url: string, title: string, mimeType = '') => {
     educationFilePreview.value = {
         url,
         title,
-        isPdf: mimeType.toLowerCase().includes('pdf') || /\.pdf(?:$|\?)/i.test(url),
+        isPdf:
+            mimeType.toLowerCase().includes('pdf') ||
+            /\.pdf(?:$|\?)/i.test(url),
     };
 };
 
-const openEducationCertificatePreview = (certificate: unknown, historyId?: number) => {
+const openEducationCertificatePreview = (
+    certificate: unknown,
+    historyId?: number,
+) => {
     let url: string;
     let mimeType = '';
 
@@ -270,7 +285,9 @@ const openEducationCertificatePreview = (certificate: unknown, historyId?: numbe
         mimeType = certificate.type;
     } else if (typeof certificate === 'string' && historyId) {
         url = `/student-education-histories/${historyId}/certificate`;
-        mimeType = certificate.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/*';
+        mimeType = certificate.toLowerCase().endsWith('.pdf')
+            ? 'application/pdf'
+            : 'image/*';
     } else {
         return;
     }
@@ -280,8 +297,8 @@ const openEducationCertificatePreview = (certificate: unknown, historyId?: numbe
 
 const closeEducationCertificatePreview = () => {
     if (educationFilePreview.value?.url.startsWith('blob:')) {
-URL.revokeObjectURL(educationFilePreview.value.url);
-}
+        URL.revokeObjectURL(educationFilePreview.value.url);
+    }
 
     educationFilePreview.value = null;
 };
@@ -294,13 +311,17 @@ const handleEducationPreviewEscape = (event: KeyboardEvent) => {
     }
 };
 
-onMounted(() => window.addEventListener('keydown', handleEducationPreviewEscape, true));
-onBeforeUnmount(() => window.removeEventListener('keydown', handleEducationPreviewEscape, true));
+onMounted(() =>
+    window.addEventListener('keydown', handleEducationPreviewEscape, true),
+);
+onBeforeUnmount(() =>
+    window.removeEventListener('keydown', handleEducationPreviewEscape, true),
+);
 
 const preventDialogDismissDuringCertificatePreview = (event: Event) => {
     if (!educationFilePreview.value) {
-return;
-}
+        return;
+    }
 
     event.preventDefault();
 };
@@ -323,7 +344,10 @@ const createCroppedPhotoFile = async (
     try {
         const img = await createImage(objectUrl);
         const frameSize = 512;
-        const baseScale = Math.max(frameSize / img.naturalWidth, frameSize / img.naturalHeight);
+        const baseScale = Math.max(
+            frameSize / img.naturalWidth,
+            frameSize / img.naturalHeight,
+        );
         const effectiveScale = baseScale * (zoom / 100);
         const displayedWidth = img.naturalWidth * effectiveScale;
         const displayedHeight = img.naturalHeight * effectiveScale;
@@ -331,11 +355,21 @@ const createCroppedPhotoFile = async (
         const overflowY = Math.max(displayedHeight - frameSize, 0);
         const offsetX = (overflowX * position.x) / 100;
         const offsetY = (overflowY * position.y) / 100;
-        const srcX = Math.max(0, Math.min(img.naturalWidth, offsetX / effectiveScale));
-        const srcY = Math.max(0, Math.min(img.naturalHeight, offsetY / effectiveScale));
+        const srcX = Math.max(
+            0,
+            Math.min(img.naturalWidth, offsetX / effectiveScale),
+        );
+        const srcY = Math.max(
+            0,
+            Math.min(img.naturalHeight, offsetY / effectiveScale),
+        );
         const srcSize = Math.max(1, frameSize / effectiveScale);
-        const clampedSrcX = Math.round(Math.max(0, Math.min(img.naturalWidth - srcSize, srcX)));
-        const clampedSrcY = Math.round(Math.max(0, Math.min(img.naturalHeight - srcSize, srcY)));
+        const clampedSrcX = Math.round(
+            Math.max(0, Math.min(img.naturalWidth - srcSize, srcX)),
+        );
+        const clampedSrcY = Math.round(
+            Math.max(0, Math.min(img.naturalHeight - srcSize, srcY)),
+        );
 
         const canvas = document.createElement('canvas');
         canvas.width = frameSize;
@@ -432,8 +466,14 @@ const handleCropPointerMove = (event: PointerEvent) => {
     const dy = event.clientY - cropDrag.value.startY;
     const deltaX = (dx / rect.width) * 100;
     const deltaY = (dy / rect.height) * 100;
-    photoPosition.value.x = Math.min(100, Math.max(0, cropDrag.value.x + deltaX));
-    photoPosition.value.y = Math.min(100, Math.max(0, cropDrag.value.y + deltaY));
+    photoPosition.value.x = Math.min(
+        100,
+        Math.max(0, cropDrag.value.x + deltaX),
+    );
+    photoPosition.value.y = Math.min(
+        100,
+        Math.max(0, cropDrag.value.y + deltaY),
+    );
 };
 
 const handleCropPointerEnd = () => {
@@ -462,7 +502,10 @@ const documentPreviewUrl = (documentId: number) =>
 
 const documentDownloadUrl = (documentId: number) =>
     props.student
-        ? downloadDocument.url({ student: props.student.id, document: documentId })
+        ? downloadDocument.url({
+              student: props.student.id,
+              document: documentId,
+          })
         : '#';
 
 const storedFileName = (path: string) => path.split(/[\\/]/).pop() || path;
@@ -544,12 +587,14 @@ watch(
                 newStudent.classroom_id ?? currentEnrollment?.classroom_id,
             );
             form.academic_year_id = parseNullableId(
-                newStudent.academic_year_id ?? currentEnrollment?.academic_year_id,
+                newStudent.academic_year_id ??
+                    currentEnrollment?.academic_year_id,
             );
             form.gender_id = parseNullableId(newStudent.gender_id);
             form.religion_id = parseNullableId(newStudent.religion_id);
             form.student_status_id = parseNullableId(
-                newStudent.student_status_id ?? currentEnrollment?.student_status_id,
+                newStudent.student_status_id ??
+                    currentEnrollment?.student_status_id,
             );
             form.citizenship_id = parseNullableId(newStudent.citizenship_id);
 
@@ -564,7 +609,7 @@ watch(
             form.address = newStudent.address || '';
             form.postal_code = newStudent.postal_code || '';
 
-                    resetDocumentFields();
+            resetDocumentFields();
             resetPhotoField();
 
             // Fill Family
@@ -655,7 +700,8 @@ watch(
                       rank: formatNumberToString(ach.rank),
                       achievement_date: formatDateForInput(
                           ach.achievement_date,
-                      ),certificate: ach.certificate || null,
+                      ),
+                      certificate: ach.certificate || null,
                   }))
                 : [];
 
@@ -670,7 +716,6 @@ watch(
             form.reset();
             form.clearErrors();
         }
-        
     },
     { immediate: true },
 );
@@ -697,18 +742,24 @@ const removeEducation = (index: number) => {
 const deleteEducationCertificate = (index: number) => {
     const history = form.education_histories[index];
 
-    if (!history?.id || typeof history.certificate !== 'string' || !confirm('Yakin ingin menghapus sertifikat ini?')) {
-return;
-}
+    if (
+        !history?.id ||
+        typeof history.certificate !== 'string' ||
+        !confirm('Yakin ingin menghapus sertifikat ini?')
+    ) {
+        return;
+    }
 
     router.delete(`/student-education-histories/${history.id}/certificate`, {
         preserveScroll: true,
         onSuccess: () => {
-            const current = form.education_histories.find((item) => item.id === history.id);
+            const current = form.education_histories.find(
+                (item) => item.id === history.id,
+            );
 
             if (current) {
-current.certificate = null;
-}
+                current.certificate = null;
+            }
         },
     });
 };
@@ -725,8 +776,8 @@ const removeSocial = (social: StudentSocialForm) => {
     const index = form.socials.indexOf(social);
 
     if (index !== -1) {
-form.socials.splice(index, 1);
-}
+        form.socials.splice(index, 1);
+    }
 };
 
 const addAchievement = () => {
@@ -749,18 +800,24 @@ const removeAchievement = (index: number) => {
 const deleteAchievementCertificate = (index: number) => {
     const achievement = form.achievements[index];
 
-    if (!achievement?.id || typeof achievement.certificate !== 'string' || !confirm('Yakin ingin menghapus sertifikat ini?')) {
-return;
-}
+    if (
+        !achievement?.id ||
+        typeof achievement.certificate !== 'string' ||
+        !confirm('Yakin ingin menghapus sertifikat ini?')
+    ) {
+        return;
+    }
 
     router.delete(`/student-achievements/${achievement.id}/certificate`, {
         preserveScroll: true,
         onSuccess: () => {
-            const current = form.achievements.find((item) => item.id === achievement.id);
+            const current = form.achievements.find(
+                (item) => item.id === achievement.id,
+            );
 
             if (current) {
-current.certificate = null;
-}
+                current.certificate = null;
+            }
         },
     });
 };
@@ -831,7 +888,9 @@ const handleClose = () => {
 
 const handleSubmit = async () => {
     if (isReadOnlyForStudent.value) {
-        alert('Data siswa sudah diverifikasi sehingga tidak dapat diubah oleh siswa.');
+        alert(
+            'Data siswa sudah diverifikasi sehingga tidak dapat diubah oleh siswa.',
+        );
 
         return;
     }
@@ -863,11 +922,19 @@ const handleSubmit = async () => {
         ['Status siswa', parseNullableId(form.student_status_id)],
     ];
     const missingFields = requiredFields
-        .filter(([, value]) => value === null || value === undefined || value === false || String(value).trim() === '')
+        .filter(
+            ([, value]) =>
+                value === null ||
+                value === undefined ||
+                value === false ||
+                String(value).trim() === '',
+        )
         .map(([label]) => label);
 
     if (missingFields.length) {
-        alert(`Data wajib belum lengkap. Lengkapi sebelum menyimpan:\n• ${missingFields.join('\n• ')}`);
+        alert(
+            `Data wajib belum lengkap. Lengkapi sebelum menyimpan:\n• ${missingFields.join('\n• ')}`,
+        );
         activeTab.value = 'biodata';
 
         return;
@@ -924,7 +991,8 @@ const handleSubmit = async () => {
             entry_year: parseNullableNumber(edu.entry_year),
             graduation_year: parseNullableNumber(edu.graduation_year),
             final_score: edu.final_score !== '' ? edu.final_score : null,
-            certificate: edu.certificate instanceof File ? edu.certificate : null,
+            certificate:
+                edu.certificate instanceof File ? edu.certificate : null,
         })),
 
         socials: data.socials.map((soc) => ({
@@ -944,7 +1012,7 @@ const handleSubmit = async () => {
             point: parseNullableNumber(vio.point),
             violation_date: vio.violation_date || null,
 
-        new_document_notes: data.new_document_notes,
+            new_document_notes: data.new_document_notes,
         })),
     }));
 
@@ -963,9 +1031,7 @@ const handleSubmit = async () => {
             },
             onError: (errors) => {
                 console.error('Form errors:', errors);
-                const errorMessages = Object.values(errors)
-                    .flat()
-                    .join('\n');
+                const errorMessages = Object.values(errors).flat().join('\n');
                 alert('Gagal menyimpan data:\n' + errorMessages);
             },
         });
@@ -980,9 +1046,7 @@ const handleSubmit = async () => {
             },
             onError: (errors) => {
                 console.error('Form errors:', errors);
-                const errorMessages = Object.values(errors)
-                    .flat()
-                    .join('\n');
+                const errorMessages = Object.values(errors).flat().join('\n');
                 alert('Gagal menyimpan data:\n' + errorMessages);
             },
         });
@@ -1404,7 +1468,9 @@ const handleSubmit = async () => {
                         </div>
                         <div class="space-y-1.5">
                             <Label for="photo_file">Foto Siswa</Label>
-                            <div class="flex flex-col gap-3 md:flex-row md:items-center">
+                            <div
+                                class="flex flex-col gap-3 md:flex-row md:items-center"
+                            >
                                 <div
                                     class="relative h-28 w-28 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100"
                                 >
@@ -1436,8 +1502,12 @@ const handleSubmit = async () => {
                                         v-if="photoPreviewUrl"
                                         class="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-3 text-xs text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300"
                                     >
-                                        <div class="flex items-center justify-between gap-2">
-                                            <span class="font-semibold">Atur posisi foto</span>
+                                        <div
+                                            class="flex items-center justify-between gap-2"
+                                        >
+                                            <span class="font-semibold"
+                                                >Atur posisi foto</span
+                                            >
                                             <button
                                                 type="button"
                                                 class="text-blue-600 hover:underline dark:text-blue-400"
@@ -1448,22 +1518,32 @@ const handleSubmit = async () => {
                                         </div>
                                         <div class="space-y-2">
                                             <div>
-                                                <label class="block text-[11px] uppercase tracking-wide text-neutral-500">Horizontal</label>
+                                                <label
+                                                    class="block text-[11px] tracking-wide text-neutral-500 uppercase"
+                                                    >Horizontal</label
+                                                >
                                                 <input
                                                     type="range"
                                                     min="0"
                                                     max="100"
-                                                    v-model.number="photoPosition.x"
+                                                    v-model.number="
+                                                        photoPosition.x
+                                                    "
                                                     class="w-full"
                                                 />
                                             </div>
                                             <div>
-                                                <label class="block text-[11px] uppercase tracking-wide text-neutral-500">Vertikal</label>
+                                                <label
+                                                    class="block text-[11px] tracking-wide text-neutral-500 uppercase"
+                                                    >Vertikal</label
+                                                >
                                                 <input
                                                     type="range"
                                                     min="0"
                                                     max="100"
-                                                    v-model.number="photoPosition.y"
+                                                    v-model.number="
+                                                        photoPosition.y
+                                                    "
                                                     class="w-full"
                                                 />
                                             </div>
@@ -1474,20 +1554,37 @@ const handleSubmit = async () => {
                                     v-if="isPhotoCropOpen"
                                     class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
                                 >
-                                    <div class="relative w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl dark:bg-neutral-900">
-                                        <div class="mb-4 flex items-center justify-between">
+                                    <div
+                                        class="relative w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl dark:bg-neutral-900"
+                                    >
+                                        <div
+                                            class="mb-4 flex items-center justify-between"
+                                        >
                                             <div>
-                                                <h3 class="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Geser Foto</h3>
-                                                <p class="text-xs text-neutral-500 dark:text-neutral-400">Tarik foto di area crop untuk mengatur posisi.</p>
+                                                <h3
+                                                    class="text-lg font-semibold text-neutral-900 dark:text-neutral-100"
+                                                >
+                                                    Geser Foto
+                                                </h3>
+                                                <p
+                                                    class="text-xs text-neutral-500 dark:text-neutral-400"
+                                                >
+                                                    Tarik foto di area crop
+                                                    untuk mengatur posisi.
+                                                </p>
                                             </div>
                                             <button
                                                 type="button"
                                                 class="rounded-md px-3 py-1 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
                                                 @click="isPhotoCropOpen = false"
-                                            >Tutup</button>
+                                            >
+                                                Tutup
+                                            </button>
                                         </div>
 
-                                        <div class="relative mx-auto h-[420px] w-full max-w-xl overflow-hidden rounded-3xl border border-neutral-200 bg-neutral-900">
+                                        <div
+                                            class="relative mx-auto h-[420px] w-full max-w-xl overflow-hidden rounded-3xl border border-neutral-200 bg-neutral-900"
+                                        >
                                             <img
                                                 v-if="photoPreviewUrl"
                                                 :src="photoPreviewUrl"
@@ -1497,56 +1594,111 @@ const handleSubmit = async () => {
                                                     transform: `scale(${photoZoom / 100})`,
                                                     transformOrigin: `${photoPosition.x}% ${photoPosition.y}%`,
                                                     objectPosition: `${photoPosition.x}% ${photoPosition.y}%`,
-                                                    cursor: cropDrag ? 'grabbing' : 'grab',
+                                                    cursor: cropDrag
+                                                        ? 'grabbing'
+                                                        : 'grab',
                                                 }"
-                                                @pointerdown="handleCropPointerDown"
-                                                @pointermove="handleCropPointerMove"
-                                                @pointerup="handleCropPointerEnd"
-                                                @pointercancel="handleCropPointerEnd"
+                                                @pointerdown="
+                                                    handleCropPointerDown
+                                                "
+                                                @pointermove="
+                                                    handleCropPointerMove
+                                                "
+                                                @pointerup="
+                                                    handleCropPointerEnd
+                                                "
+                                                @pointercancel="
+                                                    handleCropPointerEnd
+                                                "
                                             />
-                                            <div class="pointer-events-none absolute inset-0 rounded-3xl">
-                                                <div class="absolute inset-0 rounded-3xl border-4 border-white/80"></div>
-                                                <div class="absolute inset-0 grid grid-cols-3 grid-rows-3">
-                                                    <div class="border-r border-b border-white/30"></div>
-                                                    <div class="border-r border-b border-white/30"></div>
-                                                    <div class="border-b border-white/30"></div>
-                                                    <div class="border-r border-b border-white/30"></div>
-                                                    <div class="border-r border-b border-white/30"></div>
-                                                    <div class="border-b border-white/30"></div>
-                                                    <div class="border-r border-white/30"></div>
-                                                    <div class="border-r border-white/30"></div>
+                                            <div
+                                                class="pointer-events-none absolute inset-0 rounded-3xl"
+                                            >
+                                                <div
+                                                    class="absolute inset-0 rounded-3xl border-4 border-white/80"
+                                                ></div>
+                                                <div
+                                                    class="absolute inset-0 grid grid-cols-3 grid-rows-3"
+                                                >
+                                                    <div
+                                                        class="border-r border-b border-white/30"
+                                                    ></div>
+                                                    <div
+                                                        class="border-r border-b border-white/30"
+                                                    ></div>
+                                                    <div
+                                                        class="border-b border-white/30"
+                                                    ></div>
+                                                    <div
+                                                        class="border-r border-b border-white/30"
+                                                    ></div>
+                                                    <div
+                                                        class="border-r border-b border-white/30"
+                                                    ></div>
+                                                    <div
+                                                        class="border-b border-white/30"
+                                                    ></div>
+                                                    <div
+                                                        class="border-r border-white/30"
+                                                    ></div>
+                                                    <div
+                                                        class="border-r border-white/30"
+                                                    ></div>
                                                     <div></div>
                                                 </div>
-                                                <div class="pointer-events-none absolute left-0 top-0 h-6 w-6 border-l-4 border-t-4 border-white/90"></div>
-                                                <div class="pointer-events-none absolute right-0 top-0 h-6 w-6 border-r-4 border-t-4 border-white/90"></div>
-                                                <div class="pointer-events-none absolute left-0 bottom-0 h-6 w-6 border-l-4 border-b-4 border-white/90"></div>
-                                                <div class="pointer-events-none absolute right-0 bottom-0 h-6 w-6 border-r-4 border-b-4 border-white/90"></div>
+                                                <div
+                                                    class="pointer-events-none absolute top-0 left-0 h-6 w-6 border-t-4 border-l-4 border-white/90"
+                                                ></div>
+                                                <div
+                                                    class="pointer-events-none absolute top-0 right-0 h-6 w-6 border-t-4 border-r-4 border-white/90"
+                                                ></div>
+                                                <div
+                                                    class="pointer-events-none absolute bottom-0 left-0 h-6 w-6 border-b-4 border-l-4 border-white/90"
+                                                ></div>
+                                                <div
+                                                    class="pointer-events-none absolute right-0 bottom-0 h-6 w-6 border-r-4 border-b-4 border-white/90"
+                                                ></div>
                                             </div>
                                         </div>
 
-                                        <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                                        <div
+                                            class="mt-4 grid gap-3 sm:grid-cols-3"
+                                        >
                                             <div>
-                                                <label class="block text-[11px] uppercase tracking-wide text-neutral-500">Horizontal</label>
+                                                <label
+                                                    class="block text-[11px] tracking-wide text-neutral-500 uppercase"
+                                                    >Horizontal</label
+                                                >
                                                 <input
                                                     type="range"
                                                     min="0"
                                                     max="100"
-                                                    v-model.number="photoPosition.x"
+                                                    v-model.number="
+                                                        photoPosition.x
+                                                    "
                                                     class="w-full"
                                                 />
                                             </div>
                                             <div>
-                                                <label class="block text-[11px] uppercase tracking-wide text-neutral-500">Vertikal</label>
+                                                <label
+                                                    class="block text-[11px] tracking-wide text-neutral-500 uppercase"
+                                                    >Vertikal</label
+                                                >
                                                 <input
                                                     type="range"
                                                     min="0"
                                                     max="100"
-                                                    v-model.number="photoPosition.y"
+                                                    v-model.number="
+                                                        photoPosition.y
+                                                    "
                                                     class="w-full"
                                                 />
                                             </div>
                                             <div>
-                                                <label class="block text-[11px] uppercase tracking-wide text-neutral-500">Zoom</label>
+                                                <label
+                                                    class="block text-[11px] tracking-wide text-neutral-500 uppercase"
+                                                    >Zoom</label
+                                                >
                                                 <input
                                                     type="range"
                                                     min="100"
@@ -1555,21 +1707,36 @@ const handleSubmit = async () => {
                                                     v-model.number="photoZoom"
                                                     class="w-full"
                                                 />
-                                                <div class="mt-1 text-xs text-neutral-500">{{ photoZoom }}%</div>
+                                                <div
+                                                    class="mt-1 text-xs text-neutral-500"
+                                                >
+                                                    {{ photoZoom }}%
+                                                </div>
                                             </div>
                                         </div>
 
-                                        <div class="mt-6 flex items-center justify-end gap-2">
+                                        <div
+                                            class="mt-6 flex items-center justify-end gap-2"
+                                        >
                                             <button
                                                 type="button"
                                                 class="rounded-md border border-neutral-200 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                                                @click="photoPosition = { x: 50, y: 50 }"
-                                            >Reset</button>
+                                                @click="
+                                                    photoPosition = {
+                                                        x: 50,
+                                                        y: 50,
+                                                    }
+                                                "
+                                            >
+                                                Reset
+                                            </button>
                                             <button
                                                 type="button"
                                                 class="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
                                                 @click="isPhotoCropOpen = false"
-                                            >Simpan</button>
+                                            >
+                                                Simpan
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
@@ -1577,7 +1744,8 @@ const handleSubmit = async () => {
                             <span
                                 v-if="form.errors.photo_file"
                                 class="text-xs text-red-500"
-                            >{{ form.errors.photo_file }}</span>
+                                >{{ form.errors.photo_file }}</span
+                            >
                         </div>
                         <div class="space-y-1.5">
                             <Label for="school_id">
@@ -1902,12 +2070,17 @@ const handleSubmit = async () => {
                         </div>
                     </div>
 
-                    <div class="space-y-1.5 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+                    <div
+                        class="space-y-1.5 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800"
+                    >
                         <Label for="family-notes" class="text-xs font-semibold">
                             Catatan Keluarga
                         </Label>
-                        <p class="text-xs text-neutral-500 dark:text-neutral-400">
-                            Informasi tambahan tentang keluarga yang perlu diketahui sekolah.
+                        <p
+                            class="text-xs text-neutral-500 dark:text-neutral-400"
+                        >
+                            Informasi tambahan tentang keluarga yang perlu
+                            diketahui sekolah.
                         </p>
                         <textarea
                             id="family-notes"
@@ -2211,22 +2384,84 @@ const handleSubmit = async () => {
                         </div>
 
                         <div class="space-y-2">
-                            <Label :for="`education-certificate-${index}`" class="text-xs">Foto / PDF Ijazah atau Dokumen Kelulusan (maks. 5MB)</Label>
+                            <Label
+                                :for="`education-certificate-${index}`"
+                                class="text-xs"
+                                >Foto / PDF Ijazah atau Dokumen Kelulusan (maks.
+                                5MB)</Label
+                            >
                             <Input
                                 :id="`education-certificate-${index}`"
                                 type="file"
                                 accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                                 class="text-sm"
-                                @change="(event: Event) => handleEducationCertificateChange(event, index)"
+                                @change="
+                                    (event: Event) =>
+                                        handleEducationCertificateChange(
+                                            event,
+                                            index,
+                                        )
+                                "
                             />
-                            <div v-if="typeof edu.certificate === 'string' && edu.certificate && edu.id" class="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-                                <span class="mr-1">Sertifikat tersimpan: {{ storedFileName(edu.certificate) }}</span>
-                                <Button type="button" variant="outline" size="sm" class="h-8 text-xs" @click="openEducationCertificatePreview(edu.certificate, edu.id)"><Eye class="mr-1 h-3.5 w-3.5" /> Preview</Button>
-                                <a :href="`/student-education-histories/${edu.id}/certificate/download`" class="inline-flex h-8 items-center rounded-md border px-3 text-xs font-medium"><Download class="mr-1 h-3.5 w-3.5" /> Unduh</a>
-                                <Button type="button" variant="destructive" size="sm" class="h-8 text-xs" @click="deleteEducationCertificate(index)"><Trash2 class="mr-1 h-3.5 w-3.5" /> Hapus</Button>
+                            <div
+                                v-if="
+                                    typeof edu.certificate === 'string' &&
+                                    edu.certificate &&
+                                    edu.id
+                                "
+                                class="flex flex-wrap items-center gap-2 text-xs text-neutral-500"
+                            >
+                                <span class="mr-1"
+                                    >Sertifikat tersimpan:
+                                    {{ storedFileName(edu.certificate) }}</span
+                                >
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    class="h-8 text-xs"
+                                    @click="
+                                        openEducationCertificatePreview(
+                                            edu.certificate,
+                                            edu.id,
+                                        )
+                                    "
+                                    ><Eye class="mr-1 h-3.5 w-3.5" />
+                                    Preview</Button
+                                >
+                                <a
+                                    :href="`/student-education-histories/${edu.id}/certificate/download`"
+                                    class="inline-flex h-8 items-center rounded-md border px-3 text-xs font-medium"
+                                    ><Download class="mr-1 h-3.5 w-3.5" />
+                                    Unduh</a
+                                >
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    class="h-8 text-xs"
+                                    @click="deleteEducationCertificate(index)"
+                                    ><Trash2 class="mr-1 h-3.5 w-3.5" />
+                                    Hapus</Button
+                                >
                             </div>
-                            <Button v-else-if="isEducationCertificateFile(edu.certificate)" type="button" variant="outline" size="sm" class="h-8 text-xs" @click="openEducationCertificatePreview(edu.certificate, edu.id)">
-                                <Eye class="mr-1 h-3.5 w-3.5" /> Lihat berkas terpilih
+                            <Button
+                                v-else-if="
+                                    isEducationCertificateFile(edu.certificate)
+                                "
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                class="h-8 text-xs"
+                                @click="
+                                    openEducationCertificatePreview(
+                                        edu.certificate,
+                                        edu.id,
+                                    )
+                                "
+                            >
+                                <Eye class="mr-1 h-3.5 w-3.5" /> Lihat berkas
+                                terpilih
                             </Button>
                         </div>
                     </div>
@@ -2295,7 +2530,9 @@ const handleSubmit = async () => {
                 <!-- Tab Prestasi -->
                 <div v-show="activeTab === 'achievements'" class="space-y-4">
                     <div class="flex items-center justify-between">
-                        <h4 class="text-xs font-bold tracking-wider text-neutral-500 uppercase">
+                        <h4
+                            class="text-xs font-bold tracking-wider text-neutral-500 uppercase"
+                        >
                             Daftar Prestasi
                         </h4>
                         <Button
@@ -2341,7 +2578,9 @@ const handleSubmit = async () => {
                                 />
                             </div>
                             <div class="space-y-1">
-                                <Label class="text-xs">Tingkat / Jenis Lomba</Label>
+                                <Label class="text-xs"
+                                    >Tingkat / Jenis Lomba</Label
+                                >
                                 <Input
                                     v-model="ach.level"
                                     placeholder="Sekolah / Kota / Nasional"
@@ -2356,7 +2595,9 @@ const handleSubmit = async () => {
                                 >
                                     <option value="">Pilih Kategori</option>
                                     <option value="Akademik">Akademik</option>
-                                    <option value="Non Akademik">Non Akademik</option>
+                                    <option value="Non Akademik">
+                                        Non Akademik
+                                    </option>
                                 </select>
                             </div>
                         </div>
@@ -2391,19 +2632,59 @@ const handleSubmit = async () => {
 
                         <!-- Tambahan: Input File Sertifikat & Pratinjau Berkas -->
                         <div class="space-y-1.5">
-                            <Label :for="`certificate-${index}`">Berkas Sertifikat / Piagam (PDF / Image)</Label>
+                            <Label :for="`certificate-${index}`"
+                                >Berkas Sertifikat / Piagam (PDF / Image)</Label
+                            >
                             <Input
                                 :id="`certificate-${index}`"
                                 type="file"
                                 accept=".pdf,.jpg,.jpeg,.png"
-                                @change="(e: Event) => handleCertificateFileChange(e, index)"
+                                @change="
+                                    (e: Event) =>
+                                        handleCertificateFileChange(e, index)
+                                "
                             />
                             <!-- Menampilkan info sertifikat tersimpan jika ada -->
-                            <p v-if="typeof ach.certificate === 'string' && ach.certificate" class="text-xs text-neutral-500">
-                                Sertifikat tersimpan: <span class="font-mono">{{ storedFileName(ach.certificate) }}</span>
-                                        <Button type="button" variant="outline" size="sm" class="ml-2 h-7 text-[11px]" @click="openStudentFilePreview(`/storage/${ach.certificate}`, 'Sertifikat prestasi')"><Eye class="mr-1 h-3 w-3" /> Preview</Button>
-                                        <a :href="`/storage/${ach.certificate}`" download class="ml-2 inline-flex h-7 items-center rounded-md border px-2 text-[11px] font-medium"><Download class="mr-1 h-3 w-3" /> Unduh</a>
-                                <Button v-if="ach.id" type="button" variant="destructive" size="sm" class="ml-2 h-7 text-[11px]" @click="deleteAchievementCertificate(index)">Hapus sertifikat</Button>
+                            <p
+                                v-if="
+                                    typeof ach.certificate === 'string' &&
+                                    ach.certificate
+                                "
+                                class="text-xs text-neutral-500"
+                            >
+                                Sertifikat tersimpan:
+                                <span class="font-mono">{{
+                                    storedFileName(ach.certificate)
+                                }}</span>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    class="ml-2 h-7 text-[11px]"
+                                    @click="
+                                        openStudentFilePreview(
+                                            `/storage/${ach.certificate}`,
+                                            'Sertifikat prestasi',
+                                        )
+                                    "
+                                    ><Eye class="mr-1 h-3 w-3" />
+                                    Preview</Button
+                                >
+                                <a
+                                    :href="`/storage/${ach.certificate}`"
+                                    download
+                                    class="ml-2 inline-flex h-7 items-center rounded-md border px-2 text-[11px] font-medium"
+                                    ><Download class="mr-1 h-3 w-3" /> Unduh</a
+                                >
+                                <Button
+                                    v-if="ach.id"
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    class="ml-2 h-7 text-[11px]"
+                                    @click="deleteAchievementCertificate(index)"
+                                    >Hapus sertifikat</Button
+                                >
                             </p>
                         </div>
                     </div>
@@ -2555,12 +2836,7 @@ const handleSubmit = async () => {
                         </div>
                     </div>
 
-                    <div
-                        v-if="
-                            visibleDocuments.length > 0
-                        "
-                        class="space-y-2"
-                    >
+                    <div v-if="visibleDocuments.length > 0" class="space-y-2">
                         <h4
                             class="text-xs font-bold tracking-wider text-neutral-500 uppercase"
                         >
@@ -2578,8 +2854,27 @@ const handleSubmit = async () => {
                                 'Dokumen Siswa'
                             }}</span>
                             <div class="flex items-center gap-3">
-                                <Button type="button" variant="link" class="h-auto p-0 text-blue-600 underline" @click="openStudentFilePreview(documentPreviewUrl(doc.id), doc.original_name || doc.stored_name || doc.file_name || 'Dokumen Siswa', doc.mime_type || '')">Pratinjau</Button>
-                                <a :href="documentDownloadUrl(doc.id)" class="text-blue-600 underline">Unduh</a>
+                                <Button
+                                    type="button"
+                                    variant="link"
+                                    class="h-auto p-0 text-blue-600 underline"
+                                    @click="
+                                        openStudentFilePreview(
+                                            documentPreviewUrl(doc.id),
+                                            doc.original_name ||
+                                                doc.stored_name ||
+                                                doc.file_name ||
+                                                'Dokumen Siswa',
+                                            doc.mime_type || '',
+                                        )
+                                    "
+                                    >Pratinjau</Button
+                                >
+                                <a
+                                    :href="documentDownloadUrl(doc.id)"
+                                    class="text-blue-600 underline"
+                                    >Unduh</a
+                                >
                                 <Button
                                     type="button"
                                     variant="ghost"
@@ -2604,28 +2899,65 @@ const handleSubmit = async () => {
                         @click="handleClose"
                         >Batal</Button
                     >
-                    <Button type="submit" :disabled="form.processing || isReadOnlyForStudent">
+                    <Button
+                        type="submit"
+                        :disabled="form.processing || isReadOnlyForStudent"
+                    >
                         <Loader2
                             v-if="form.processing"
                             class="mr-2 h-4 w-4 animate-spin"
                         />
-                        <span v-if="isReadOnlyForStudent">Data Terverifikasi (Terkunci)</span>
+                        <span v-if="isReadOnlyForStudent"
+                            >Data Terverifikasi (Terkunci)</span
+                        >
                         <span v-else>Simpan Data</span>
                     </Button>
-        </DialogFooter>
+                </DialogFooter>
             </form>
         </DialogContent>
     </Dialog>
 
-    <Dialog :open="Boolean(educationFilePreview)" @update:open="(open) => !open && closeEducationCertificatePreview()">
-        <DialogContent :show-close-button="false" class="flex h-[70vh] max-h-[70vh] w-[80vw] max-w-5xl flex-col overflow-hidden p-0 sm:max-w-5xl" @keydown.esc.stop.prevent="closeEducationCertificatePreview">
-            <DialogHeader class="flex-row items-center justify-between gap-4 border-b px-4 py-3">
-                <DialogTitle class="truncate text-sm">{{ educationFilePreview?.title || 'Pratinjau berkas' }}</DialogTitle>
-                <button type="button" class="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-semibold text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800" aria-label="Tutup pratinjau" @click="closeEducationCertificatePreview">Esc</button>
+    <Dialog
+        :open="Boolean(educationFilePreview)"
+        @update:open="(open) => !open && closeEducationCertificatePreview()"
+    >
+        <DialogContent
+            :show-close-button="false"
+            class="flex h-[70vh] max-h-[70vh] w-[80vw] max-w-5xl flex-col overflow-hidden p-0 sm:max-w-5xl"
+            @keydown.esc.stop.prevent="closeEducationCertificatePreview"
+        >
+            <DialogHeader
+                class="flex-row items-center justify-between gap-4 border-b px-4 py-3"
+            >
+                <DialogTitle class="truncate text-sm">{{
+                    educationFilePreview?.title || 'Pratinjau berkas'
+                }}</DialogTitle>
+                <button
+                    type="button"
+                    class="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-semibold text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    aria-label="Tutup pratinjau"
+                    @click="closeEducationCertificatePreview"
+                >
+                    Esc
+                </button>
             </DialogHeader>
-            <div class="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-neutral-100 p-2 dark:bg-neutral-950" @click.self="closeEducationCertificatePreview">
-                <iframe v-if="educationFilePreview?.isPdf" :src="educationFilePreview.url" class="h-full w-full rounded-lg bg-white" :title="educationFilePreview.title" />
-                <img v-else-if="educationFilePreview" :src="educationFilePreview.url" :alt="educationFilePreview.title" class="max-h-full max-w-full rounded-lg object-contain" @click.stop />
+            <div
+                class="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-neutral-100 p-2 dark:bg-neutral-950"
+                @click.self="closeEducationCertificatePreview"
+            >
+                <iframe
+                    v-if="educationFilePreview?.isPdf"
+                    :src="educationFilePreview.url"
+                    class="h-full w-full rounded-lg bg-white"
+                    :title="educationFilePreview.title"
+                />
+                <img
+                    v-else-if="educationFilePreview"
+                    :src="educationFilePreview.url"
+                    :alt="educationFilePreview.title"
+                    class="max-h-full max-w-full rounded-lg object-contain"
+                    @click.stop
+                />
             </div>
         </DialogContent>
     </Dialog>

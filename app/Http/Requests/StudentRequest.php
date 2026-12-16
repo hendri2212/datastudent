@@ -24,9 +24,19 @@ class StudentRequest extends FormRequest
             $student = Student::find($student);
         }
 
-        if ($student instanceof Student) {
-            $isStudentRole = $user->isStudent() || $user->role === UserRole::Student || in_array($user->role->value, ['student', 'siswa'], true);
+        $isStudentRole = $user->isStudent() || $user->role === UserRole::Student || in_array($user->role->value, ['student', 'siswa'], true);
 
+        if ($isStudentRole && ! ($student instanceof Student)) {
+            $alreadyHasStudent = Student::withTrashed()->where('user_id', $user->id)->exists()
+                || (filled($user->email) && Student::withTrashed()->where('email', $user->email)->exists())
+                || Student::withTrashed()->whereHas('logs', fn ($logs) => $logs->where('user_id', $user->id))->exists();
+
+            if ($alreadyHasStudent) {
+                return false;
+            }
+        }
+
+        if ($student instanceof Student) {
             // Akun siswa hanya boleh mengubah data yang terhubung ke akun/emailnya.
             $emailMatches = filled($user->email)
                 && filled($student->email)
@@ -72,13 +82,24 @@ class StudentRequest extends FormRequest
     {
         $student = $this->route('student');
         $studentId = $student instanceof Student ? $student->id : null;
+        $user = $this->user();
+        $isStudentCreate = $user?->isStudent() && ! ($student instanceof Student);
         $emailRules = [
+            Rule::requiredIf($isStudentCreate || ($this->exists('email') && $student instanceof Student && $student->user_id !== null)),
             'nullable',
             'email',
             'max:255',
             Rule::unique('students', 'email')->ignore($studentId),
-            Rule::unique('users', 'email')->ignore($student instanceof Student ? $student->user_id : null),
+            Rule::unique('users', 'email')->ignore($student instanceof Student ? $student->user_id : ($isStudentCreate ? $user->id : null)),
         ];
+
+        if ($isStudentCreate) {
+            $emailRules[] = function (string $attribute, mixed $value, \Closure $fail) use ($user): void {
+                if (filled($value) && strcasecmp(trim((string) $value), (string) $user->email) !== 0) {
+                    $fail('Email data siswa harus sama dengan email akun yang sedang digunakan.');
+                }
+            };
+        }
 
         return [
             'school_id' => ['required', 'integer', 'exists:schools,id'],

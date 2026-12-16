@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\IncomeCategory;
+use App\Models\StudentFamily;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -56,6 +57,16 @@ class IncomeCategoryController extends Controller
 
     public function destroy(IncomeCategory $incomeCategory): RedirectResponse
     {
+        if (StudentFamily::withTrashed()->where(function ($query) use ($incomeCategory): void {
+            $query->where('father_income_category_id', $incomeCategory->id)
+                ->orWhere('mother_income_category_id', $incomeCategory->id)
+                ->orWhere('guardian_income_category_id', $incomeCategory->id);
+        })->exists()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Kategori penghasilan tidak dapat dihapus karena masih digunakan oleh data keluarga siswa.']);
+
+            return back();
+        }
+
         $incomeCategory->delete();
 
         return back()->with('success', 'Kategori penghasilan berhasil dihapus.');

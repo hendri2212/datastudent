@@ -35,37 +35,57 @@ const showPassword = ref(false);
 <template>
     <Head title="Masuk Akun" />
 
-    <div class="flex min-h-screen w-full flex-col justify-between bg-neutral-100 font-sans text-black antialiased">
+    <div
+        class="flex min-h-screen w-full flex-col justify-between bg-neutral-100 font-sans text-black antialiased"
+    >
         <!-- HEADER -->
-        <header class="flex w-full items-center justify-between border-b border-neutral-200 bg-white px-8 py-5 shadow-sm md:px-16">
+        <header
+            class="flex w-full items-center justify-between border-b border-neutral-200 bg-white px-8 py-5 shadow-sm md:px-16"
+        >
             <div class="flex items-center gap-3.5">
                 <div class="rounded-xl bg-black p-2.5 text-white shadow-sm">
                     <GraduationCap class="size-6" />
                 </div>
                 <div>
-                    <span class="block text-base font-black tracking-wider uppercase leading-none">
+                    <span
+                        class="block text-base leading-none font-black tracking-wider uppercase"
+                    >
                         Sistem <span class="font-light">Data Siswa</span>
                     </span>
-                    <span class="text-xs font-medium text-neutral-500">Portal Akses Pengguna</span>
+                    <span class="text-xs font-medium text-neutral-500"
+                        >Portal Akses Pengguna</span
+                    >
                 </div>
             </div>
         </header>
 
         <!-- MAIN CONTAINER (Diperlebar ke max-w-6xl) -->
-        <main class="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-12 sm:px-6 lg:px-8">
-            <div class="w-full rounded-3xl border border-neutral-200 bg-white p-8 shadow-2xl space-y-8 sm:p-12 md:p-16">
+        <main
+            class="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-12 sm:px-6 lg:px-8"
+        >
+            <div
+                class="w-full space-y-8 rounded-3xl border border-neutral-200 bg-white p-8 shadow-2xl sm:p-12 md:p-16"
+            >
                 <div class="space-y-2 text-center">
-                    <div class="inline-flex items-center gap-2 rounded-full bg-neutral-100 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-neutral-700">
+                    <div
+                        class="inline-flex items-center gap-2 rounded-full bg-neutral-100 px-4 py-1.5 text-xs font-bold tracking-widest text-neutral-700 uppercase"
+                    >
                         <ShieldCheck class="size-4 text-black" />
                         Autentikasi Terpadu
                     </div>
-                    <h1 class="text-3xl font-black tracking-tight md:text-5xl">Selamat Datang</h1>
+                    <h1 class="text-3xl font-black tracking-tight md:text-5xl">
+                        Selamat Datang
+                    </h1>
                     <p class="text-base text-neutral-500">
-                        Masukkan email dan kata sandi untuk mengakses portal siswa.
+                        Masukkan email dan kata sandi untuk mengakses portal
+                        siswa.
                     </p>
                 </div>
 
-                <div v-if="status" class="w-full rounded-xl bg-emerald-50 p-4 text-sm font-medium text-emerald-700 border border-emerald-200">
+                <div
+                    v-if="status"
+                    class="w-full rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-700"
+                >
                     {{ status }}
                 </div>
 
@@ -82,7 +102,10 @@ const showPassword = ref(false);
                 >
                     <!-- Email Field -->
                     <div class="w-full space-y-2">
-                        <Label for="email" class="flex items-center gap-2 text-sm font-bold text-neutral-700">
+                        <Label
+                            for="email"
+                            class="flex items-center gap-2 text-sm font-bold text-neutral-700"
+                        >
                             <Mail class="size-4 text-black" /> Email Address
                         </Label>
                         <input
@@ -102,7 +125,10 @@ const showPassword = ref(false);
                     <!-- Password Field -->
                     <div class="w-full space-y-2">
                         <div class="flex items-center justify-between">
-                            <Label for="password" class="flex items-center gap-2 text-sm font-bold text-neutral-700">
+                            <Label
+                                for="password"
+                                class="flex items-center gap-2 text-sm font-bold text-neutral-700"
+                            >
                                 <Lock class="size-4 text-black" /> Kata Sandi
                             </Label>
                             <TextLink
@@ -123,12 +149,12 @@ const showPassword = ref(false);
                                 :tabindex="2"
                                 autocomplete="current-password"
                                 placeholder="••••••••"
-                                class="block h-12 w-full rounded-xl border border-neutral-300 bg-neutral-50 pl-4 pr-12 text-sm text-black transition-colors focus:border-black focus:bg-white focus:outline-none"
+                                class="block h-12 w-full rounded-xl border border-neutral-300 bg-neutral-50 pr-12 pl-4 text-sm text-black transition-colors focus:border-black focus:bg-white focus:outline-none"
                             />
                             <button
                                 type="button"
                                 @click="showPassword = !showPassword"
-                                class="absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-black"
+                                class="absolute top-1/2 right-3.5 -translate-y-1/2 text-neutral-400 hover:text-black"
                             >
                                 <Eye v-if="!showPassword" class="size-5" />
                                 <EyeOff v-else class="size-5" />
@@ -139,8 +165,16 @@ const showPassword = ref(false);
 
                     <!-- Remember Me Option -->
                     <div class="flex items-center justify-between pt-1">
-                        <Label for="remember" class="flex items-center gap-2.5 text-sm font-medium text-neutral-600 cursor-pointer">
-                            <Checkbox id="remember" name="remember" :tabindex="3" class="size-4 rounded border-neutral-300 text-black focus:ring-black" />
+                        <Label
+                            for="remember"
+                            class="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-neutral-600"
+                        >
+                            <Checkbox
+                                id="remember"
+                                name="remember"
+                                :tabindex="3"
+                                class="size-4 rounded border-neutral-300 text-black focus:ring-black"
+                            />
                             <span>Ingat saya di perangkat ini</span>
                         </Label>
                     </div>
@@ -158,13 +192,16 @@ const showPassword = ref(false);
                         <ArrowRight v-if="!processing" class="size-5" />
                     </Button>
                 </Form>
-
             </div>
         </main>
 
         <!-- FOOTER -->
-        <footer class="w-full py-6 text-center border-t border-neutral-200 bg-white">
-            <p class="text-xs font-bold tracking-widest text-neutral-400 uppercase">
+        <footer
+            class="w-full border-t border-neutral-200 bg-white py-6 text-center"
+        >
+            <p
+                class="text-xs font-bold tracking-widest text-neutral-400 uppercase"
+            >
                 &copy; SISTEM INFORMASI AKADEMIK &bull; ALL RIGHTS RESERVED
             </p>
         </footer>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\RelationshipType;
+use App\Models\StudentFamily;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -52,6 +53,12 @@ class RelationshipTypeController extends Controller
 
     public function destroy(RelationshipType $relationshipType): RedirectResponse
     {
+        if (StudentFamily::withTrashed()->where('relationship_type_id', $relationshipType->id)->exists()) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Jenis hubungan tidak dapat dihapus karena masih digunakan oleh data keluarga siswa.']);
+
+            return back();
+        }
+
         $relationshipType->delete();
 
         return back()->with('success', 'Jenis hubungan keluarga berhasil dihapus.');

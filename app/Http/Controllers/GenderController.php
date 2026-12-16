@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Gender;
+use App\Models\Student;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -56,7 +57,7 @@ class GenderController extends Controller
 
     public function destroy(Gender $gender): RedirectResponse
     {
-        if ($gender->students()->exists()) {
+        if (Student::withTrashed()->where('gender_id', $gender->id)->exists()) {
             Inertia::flash('toast', ['type' => 'error', 'message' => 'Tidak dapat menghapus jenis kelamin karena masih digunakan oleh data siswa.']);
 
             return back();

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Citizenship;
+use App\Models\Student;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -49,6 +50,10 @@ class CitizenshipController extends Controller
 
     public function destroy(Citizenship $citizenship): JsonResponse
     {
+        if (Student::withTrashed()->where('citizenship_id', $citizenship->id)->exists()) {
+            return response()->json(['message' => 'Kewarganegaraan tidak dapat dihapus karena masih digunakan oleh data siswa.'], 422);
+        }
+
         $citizenship->delete();
 
         return response()->json([

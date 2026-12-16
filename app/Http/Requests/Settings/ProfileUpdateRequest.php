@@ -3,8 +3,10 @@
 namespace App\Http\Requests\Settings;
 
 use App\Concerns\ProfileValidationRules;
+use App\Models\Student;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ProfileUpdateRequest extends FormRequest
 {
@@ -17,6 +19,17 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        return $this->profileRules($this->user()->id);
+        $user = $this->user();
+        $rules = $this->profileRules($user->id);
+        $student = Student::query()->where('user_id', $user->id)->first();
+
+        if (! $student && $user->isStudent() && filled($user->email)) {
+            $matches = Student::query()->where('email', $user->email)->whereNull('user_id')->limit(2)->get();
+            $student = $matches->count() === 1 ? $matches->first() : null;
+        }
+
+        $rules['email'][] = Rule::unique('students', 'email')->ignore($student?->id);
+
+        return $rules;
     }
 }

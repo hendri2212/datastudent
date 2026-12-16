@@ -252,7 +252,11 @@ export interface PaginatedData<T> {
 
 export interface EducationHistoryForm extends Omit<
     StudentEducationHistory,
-    'education_level_id' | 'entry_year' | 'graduation_year' | 'final_score' | 'certificate'
+    | 'education_level_id'
+    | 'entry_year'
+    | 'graduation_year'
+    | 'final_score'
+    | 'certificate'
 > {
     education_level_id: number | null;
     entry_year: number | string;
@@ -277,5 +281,5 @@ export interface StudentSocialForm extends Omit<
 }
 
 export const exportData = {
-    url: () => '/students/export', 
-}; 
+    url: () => '/students/export',
+};

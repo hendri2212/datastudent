@@ -56,11 +56,17 @@ const handleSaved = () => {
 
 <template>
     <Dialog :open="open" @update:open="(val) => emit('update:open', val)">
-        <DialogContent class="flex w-[96vw] max-w-none flex-col overflow-hidden p-0 sm:max-w-6xl sm:rounded-2xl h-[92vh] min-h-[92vh] max-h-[92vh]">
+        <DialogContent
+            class="flex h-[92vh] max-h-[92vh] min-h-[92vh] w-[96vw] max-w-none flex-col overflow-hidden p-0 sm:max-w-6xl sm:rounded-2xl"
+        >
             <!-- Header dialog tersembunyi secara visual jika ingin tampilan kustom dari Welcome.vue -->
             <DialogHeader class="sr-only">
                 <DialogTitle>
-                    {{ student ? 'Edit Profil & Data Siswa' : 'Pendaftaran Siswa Baru' }}
+                    {{
+                        student
+                            ? 'Edit Profil & Data Siswa'
+                            : 'Pendaftaran Siswa Baru'
+                    }}
                 </DialogTitle>
                 <DialogDescription>
                     Formulir pengisian detail profil dan dokumen siswa.

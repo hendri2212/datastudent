@@ -4,12 +4,14 @@ import type { FlashToast } from '@/types/ui';
 
 export function initializeFlashToast(): void {
     router.on('success', (event) => {
-        const props = event.detail.page.props as { flash?: { success?: string } };
+        const props = event.detail.page.props as {
+            flash?: { success?: string };
+        };
         const message = props.flash?.success;
 
         if (message) {
-toast.success(message);
-}
+            toast.success(message);
+        }
     });
 
     router.on('flash', (event) => {
